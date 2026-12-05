@@ -9,6 +9,7 @@
     profile: { name: '', sex: '', birth: '', height: '', goal: '', waist: '' },
     settings: { fatOffset: 0, btMethod: 'auto', deviceId: '' },
     measurements: [], // {id, ts, weight, impedance, variant}
+    health: Garmin.emptyStore(), // dados do relógio Garmin (veja js/garmin.js)
   });
 
   function load() {
@@ -21,6 +22,7 @@
         profile: Object.assign(base.profile, d.profile),
         settings: Object.assign(base.settings, d.settings),
         measurements: Array.isArray(d.measurements) ? d.measurements : [],
+        health: Garmin.normalize(d.health),
       };
     } catch (e) {
       return defaults();
@@ -57,6 +59,7 @@
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
     document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.goto === view));
     if (view === 'history') renderHistory();
+    if (view === 'health') renderHealth();
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => goto(b.dataset.goto)));
@@ -94,6 +97,9 @@
     const list = sorted();
     $('#setupCard').hidden = profileComplete();
     $('#profileName').textContent = db.profile.name ? 'de ' + db.profile.name : '';
+    const strip = Health.stripHTML(db.health);
+    $('#healthStrip').hidden = !strip;
+    $('#healthStrip').innerHTML = strip;
     const last = list[list.length - 1];
     if (!last) {
       ['#resultsTitle', '#scoreCard', '#analysisCard', '#metricsTitle', '#resultsNote'].forEach((s) => { $(s).hidden = true; });
@@ -557,6 +563,147 @@
   });
 
   /* =========================================================
+   * Saúde — dados do relógio Garmin
+   * ========================================================= */
+  let healthDay = null;      // dia mostrado nos cartões (AAAA-MM-DD)
+  let healthRange = 30;
+  let healthSeries = 'steps';
+
+  const seriesSel = $('#seriesSel');
+  seriesSel.innerHTML = Object.entries(Health.SERIES).map(([k, d]) => `<option value="${k}">${d.label}</option>`).join('');
+
+  function healthKeys() {
+    return Object.keys(db.health.days).filter((k) => {
+      const d = db.health.days[k];
+      return d.steps || d.restingHr || d.sleep || d.hrv;
+    }).sort();
+  }
+
+  function renderHealth() {
+    const keys = healthKeys();
+    const has = keys.length > 0 || db.health.activities.length > 0;
+    $('#healthEmpty').hidden = has;
+    $('#healthMain').hidden = !has;
+    $('#btnGarminClear').hidden = !has;
+    $('#garminPick').className = 'btn file-btn ' + (has ? 'secondary' : 'primary');
+    const imp = db.health.importedAt;
+    if (has && !$('#garminStatus').dataset.busy) {
+      $('#garminStatus').textContent = `${keys.length} dias e ${db.health.activities.length} atividades guardados` +
+        (keys.length ? ` (${Health.dateOf(keys[0]).toLocaleDateString('pt-BR')} a ${Health.dateOf(keys[keys.length - 1]).toLocaleDateString('pt-BR')})` : '') +
+        (imp ? ` · última importação em ${new Date(imp).toLocaleDateString('pt-BR')}` : '') + '.';
+    }
+    if (!has) return;
+
+    if (!healthDay || !db.health.days[healthDay]) healthDay = keys[keys.length - 1] || null;
+    renderHealthDay();
+
+    const a = Health.analyze(db.health, sorted());
+    $('#healthAnalysis').innerHTML = a ? Health.analysisHTML(a) : '<p class="muted">Sem dados suficientes.</p>';
+    renderHealthChart();
+    $('#activityList').innerHTML = Health.activitiesHTML(db.health.activities, 15);
+  }
+
+  function renderHealthDay() {
+    const keys = healthKeys();
+    if (!healthDay) { $('#dayTitle').textContent = ''; $('#dayTiles').innerHTML = ''; return; }
+    const i = keys.indexOf(healthDay);
+    const d = Health.dateOf(healthDay);
+    const today = Health.keyOf(new Date());
+    const rel = healthDay === today ? 'Hoje · ' : healthDay === Health.addDays(today, -1) ? 'Ontem · ' : '';
+    let t = rel + d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('#dayTitle').textContent = t.charAt(0).toUpperCase() + t.slice(1);
+    $('#dayPrev').disabled = i <= 0;
+    $('#dayNext').disabled = i < 0 || i >= keys.length - 1;
+    $('#dayTiles').innerHTML = Health.dayHTML(db.health, healthDay);
+  }
+
+  function stepDay(dir) {
+    const keys = healthKeys();
+    const i = keys.indexOf(healthDay);
+    const j = i + dir;
+    if (j >= 0 && j < keys.length) { healthDay = keys[j]; renderHealthDay(); }
+  }
+  $('#dayPrev').addEventListener('click', () => stepDay(-1));
+  $('#dayNext').addEventListener('click', () => stepDay(1));
+
+  function renderHealthChart() {
+    const el = $('#healthChart');
+    const def = Object.assign({}, Health.SERIES[healthSeries]);
+    const pts = Health.seriesPoints(db.health, sorted(), healthSeries, healthRange);
+    if (def.goal) def.goalValue = def.goal(Object.values(db.health.days));
+    if (healthSeries === 'weight' && Number(db.profile.goal)) def.goalValue = Number(db.profile.goal);
+    el.innerHTML = Health.chartHTML(pts, def, el.clientWidth);
+    $('#seriesInfo').textContent = def.info;
+    if (pts.length) {
+      const vals = pts.map((p) => p.v);
+      const mean = vals.reduce((s, v) => s + v, 0) / vals.length;
+      const f = (v) => (healthSeries === 'sleep' ? Health.hm(v * 3600) : fmt(v, def.dec) + (def.unit ? ' ' + def.unit : ''));
+      $('#healthChartSummary').textContent = `Média ${f(mean)} · mín. ${f(Math.min(...vals))} · máx. ${f(Math.max(...vals))}` +
+        (def.goalValue != null && def.kind === 'bar' ? ` · meta atingida em ${vals.filter((v) => v >= def.goalValue).length} de ${vals.length} dias` : '');
+    } else $('#healthChartSummary').textContent = '';
+  }
+
+  seriesSel.addEventListener('change', () => { healthSeries = seriesSel.value; renderHealthChart(); });
+  $('#healthRange').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    healthRange = Number(b.dataset.range);
+    document.querySelectorAll('#healthRange button').forEach((x) => x.classList.toggle('on', x === b));
+    renderHealthChart();
+  });
+  // Tocar num cartão do dia abre o gráfico daquele índice.
+  $('#dayTiles').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-series]');
+    if (!b) return;
+    healthSeries = b.dataset.series;
+    seriesSel.value = healthSeries;
+    renderHealthChart();
+    $('#healthChart').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  $('#garminFile').addEventListener('change', async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (!files.length) return;
+    const status = $('#garminStatus');
+    status.dataset.busy = '1';
+    try {
+      const { data, read } = await Garmin.parseFiles(files, (msg) => { status.textContent = msg; });
+      const nDays = Object.keys(data.days).length;
+      if (!nDays && !data.activities.length) {
+        status.textContent = read
+          ? 'Não encontrei dados de saúde nesse arquivo. Confira se é o .zip da exportação do Garmin Connect.'
+          : 'Não consegui ler esse arquivo.';
+        return;
+      }
+      const { store, newDays, newActs } = Garmin.merge(db.health, data);
+      db.health = store;
+      save();
+      healthDay = null;
+      delete status.dataset.busy;
+      renderHealth();
+      renderLatest();
+      const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+      toast(`Garmin: ${pl(nDays, 'dia lido', 'dias lidos')} (${newDays} ${newDays === 1 ? 'novo' : 'novos'}) e ${pl(data.activities.length, 'atividade', 'atividades')} (${newActs} ${newActs === 1 ? 'nova' : 'novas'}).`);
+    } catch (err) {
+      status.textContent = 'Erro ao ler o arquivo: ' + (err && err.message ? err.message : err);
+    } finally {
+      delete status.dataset.busy;
+    }
+  });
+
+  $('#btnGarminClear').addEventListener('click', () => {
+    if (!confirm('Apagar todos os dados do Garmin guardados neste celular? As pesagens não são afetadas.')) return;
+    db.health = Garmin.emptyStore();
+    save();
+    healthDay = null;
+    $('#garminStatus').textContent = '';
+    renderHealth();
+    renderLatest();
+    toast('Dados do Garmin apagados.');
+  });
+
+  /* =========================================================
    * Perfil, ajustes e dados
    * ========================================================= */
   function fillForms() {
@@ -650,10 +797,13 @@
         profile: Object.assign(base.profile, d.profile),
         settings: Object.assign(base.settings, d.settings),
         measurements: d.measurements.filter((m) => m && Number.isFinite(m.ts) && Number.isFinite(m.weight)),
+        health: Garmin.normalize(d.health),
       };
       save();
       fillForms();
+      healthDay = null;
       renderLatest();
+      renderHealth();
       toast('Backup restaurado.');
     } catch (err) {
       toast('Arquivo de backup inválido.');
@@ -667,7 +817,10 @@
   setButton();
   renderLatest();
   if (!profileComplete()) $('#setupCard').hidden = false;
-  window.addEventListener('resize', () => { if ($('#view-history').classList.contains('active')) renderChart(); });
+  window.addEventListener('resize', () => {
+    if ($('#view-history').classList.contains('active')) renderChart();
+    if ($('#view-health').classList.contains('active')) renderHealthChart();
+  });
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});

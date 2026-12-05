@@ -1,6 +1,6 @@
 # Minha Balança
 
-App próprio, sem propaganda, para a balança de bioimpedância Wellmix (protocolo do app **OKOK International**).
+App próprio, sem propaganda, para a balança de bioimpedância Wellmix (protocolo do app **OKOK International**), com os dados de saúde do relógio **Garmin** (passos, sono, FC, VFC, estresse, Body Battery e atividades).
 
 ## Como funciona
 
@@ -8,7 +8,32 @@ App próprio, sem propaganda, para a balança de bioimpedância Wellmix (protoco
 - A balança mede **peso** e **impedância**. O app calcula: IMC, gordura (% e kg), gordura visceral, músculo esquelético, massa muscular, massa magra, água, proteína, massa óssea, metabolismo basal, idade metabólica, relação cintura/altura (se a cintura for informada), peso ideal, tipo corporal, uma pontuação de 0 a 100 e uma análise em texto com a tendência dos últimos ~30 dias.
 - As equações são publicadas (Sun 2003, Janssen 2000, Gallagher 2000, Katch-McArdle, Ashwell 2012). Gordura visceral, osso, proteína e idade metabólica são aproximações. São **estimativas** e podem diferir do app original. Use a "Correção da gordura" no Perfil para alinhar, se quiser.
 - Gordura por segmento (braços, tronco, pernas) não é calculada: com eletrodos só nos pés, ela não pode ser medida.
-- Tudo fica salvo **só no celular**. Use "Fazer backup" de vez em quando.
+- Tudo fica salvo **só no celular**. Use "Fazer backup" de vez em quando (o backup inclui os dados do Garmin).
+
+## Dados do relógio Garmin (aba Saúde)
+
+O Garmin não oferece API para apps pessoais (a Health API é só para empresas aprovadas), então os dados entram por arquivo. Há dois jeitos:
+
+**1. Exportação oficial (recomendado para o histórico)**
+
+1. Em [garmin.com → Conta → Gerenciamento de dados → Exportar dados](https://www.garmin.com/account/datamanagement/exportdata/), toque em **Solicitar exportação**.
+2. O Garmin manda um e-mail com o link de um `.zip` (de minutos a algumas horas).
+3. No app: **Saúde → Escolher arquivo do Garmin** e selecione o `.zip`. Ele é lido no próprio celular; nada sai do aparelho.
+
+**2. Script de sincronização (para atualizar no dia a dia)**
+
+O script `tools/garmin_sync.py` usa a biblioteca não oficial [python-garminconnect](https://github.com/cyberjunky/python-garminconnect) para baixar os últimos dias e gerar um `garmin-sync.json`, que se importa do mesmo jeito.
+
+```
+pip install --upgrade garminconnect curl_cffi
+python tools/garmin_sync.py --days 30 --out "G:/Meu Drive/garmin-sync.json"
+```
+
+Na primeira vez ele pede e-mail, senha e o código MFA (se houver) e guarda um token em `~/.garminconnect`; depois não pede mais. Salvando o arquivo numa pasta do Google Drive, ele aparece no celular para importar. Precisa de Python 3.12+. Por ser não oficial, pode parar de funcionar se o Garmin mudar o login (aconteceu em março de 2026); a exportação oficial continua valendo.
+
+Importar de novo nunca apaga nada: dias e atividades são juntados, e o dado mais novo vence.
+
+**O que aparece:** resumo do dia (passos, sono com fases e nota, FC de repouso, VFC, Body Battery, estresse, calorias, minutos de intensidade, VO₂ máx., SpO₂), gráficos de 14 dias a 1 ano (incluindo o peso da balança para comparar), análise da semana contra o seu próprio normal (FC de repouso subindo, VFC caindo, sono curto, meta da OMS de 150 min) e o **balanço energético**: gasto do relógio + variação do peso na balança = estimativa de quanto você está comendo.
 
 ## Arquivos
 
@@ -19,7 +44,10 @@ App próprio, sem propaganda, para a balança de bioimpedância Wellmix (protoco
 | `js/okok.js` | Decodificador do Bluetooth da balança |
 | `js/body.js` | Cálculos de composição corporal, faixas, pontuação e análise |
 | `js/metrics.js` | Cartões dos índices, barras de faixa e explicações |
-| `js/app.js` | Lógica: pesagem, histórico, perfil, backup |
+| `js/garmin.js` | Leitura do ZIP de exportação do Garmin e do JSON do script |
+| `js/health.js` | Aba Saúde: resumo do dia, gráficos, análise e atividades |
+| `tools/garmin_sync.py` | Script opcional que baixa os dados do Garmin Connect |
+| `js/app.js` | Lógica: pesagem, saúde, histórico, perfil, backup |
 | `sw.js` + `manifest.webmanifest` | Instalar na tela inicial e abrir sem internet |
 
 ## Para usar no celular (Android)

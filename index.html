@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Minha Balança</title>
-  <meta name="description" content="App sem propaganda para balança de bioimpedância Bluetooth (OKOK / Wellmix).">
+  <meta name="description" content="App sem propaganda para balança de bioimpedância Bluetooth (OKOK / Wellmix), com os dados de saúde do relógio Garmin.">
   <meta name="theme-color" content="#0f766e">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -49,12 +49,66 @@
         <button id="btnWeigh" class="btn primary big">Pesar</button>
       </div>
 
+      <button id="healthStrip" class="card strip" data-goto="health" hidden></button>
+
       <h2 class="section-title" id="resultsTitle" hidden>Última medição</h2>
       <div id="scoreCard" class="card score-card" hidden></div>
       <div id="analysisCard" class="card analysis-card" hidden></div>
       <h2 class="section-title" id="metricsTitle" hidden>Seus índices <span class="muted small">· toque para entender cada um</span></h2>
       <div id="results" class="metrics"></div>
       <p id="resultsNote" class="muted small" hidden></p>
+    </section>
+
+    <!-- ============ SAÚDE (Garmin) ============ -->
+    <section id="view-health" class="view" aria-label="Saúde">
+      <div id="healthEmpty" class="card notice">
+        <strong>Traga os dados do seu relógio Garmin</strong>
+        <p>Passos, sono, frequência cardíaca, VFC, estresse, Body Battery e atividades aparecem aqui, junto com as pesagens da balança.</p>
+        <p class="muted small">O Garmin não tem uma conexão aberta para apps pessoais, então os dados entram pelo arquivo de exportação oficial. Veja como no fim desta tela.</p>
+      </div>
+
+      <div id="healthMain" hidden>
+        <div class="row between day-nav">
+          <button class="icon-btn" id="dayPrev" aria-label="Dia anterior">‹</button>
+          <h2 class="section-title" id="dayTitle"></h2>
+          <button class="icon-btn" id="dayNext" aria-label="Próximo dia">›</button>
+        </div>
+        <div id="dayTiles" class="metrics"></div>
+
+        <h2 class="section-title">Últimos 7 dias</h2>
+        <div id="healthAnalysis" class="card analysis-card"></div>
+
+        <div class="card">
+          <div class="row between">
+            <select id="seriesSel" aria-label="Índice do gráfico"></select>
+            <div class="seg" id="healthRange" role="tablist">
+              <button data-range="14">14d</button>
+              <button data-range="30" class="on">30d</button>
+              <button data-range="90">90d</button>
+              <button data-range="365">1 ano</button>
+            </div>
+          </div>
+          <div id="healthChart" class="chart"></div>
+          <div id="healthChartSummary" class="muted small"></div>
+          <p id="seriesInfo" class="muted small"></p>
+        </div>
+
+        <h2 class="section-title">Atividades</h2>
+        <div id="activityList" class="list"></div>
+      </div>
+
+      <div class="card form" id="garminImport">
+        <h2 class="card-title">Importar do Garmin Connect</h2>
+        <ol class="steps">
+          <li>No navegador, entre em <a href="https://www.garmin.com/account/datamanagement/exportdata/" target="_blank" rel="noopener">garmin.com → Conta → Gerenciamento de dados → Exportar dados</a> e toque em <b>Solicitar exportação</b>.</li>
+          <li>O Garmin manda um e-mail com o link do arquivo <b>.zip</b> (costuma levar de minutos a algumas horas).</li>
+          <li>Baixe o .zip no celular e escolha-o abaixo. Ele é lido aqui mesmo: nada é enviado para a internet.</li>
+        </ol>
+        <label class="btn primary file-btn" id="garminPick">Escolher arquivo do Garmin<input type="file" id="garminFile" accept=".zip,.json,application/zip,application/json" multiple hidden></label>
+        <p id="garminStatus" class="muted small" role="status" aria-live="polite"></p>
+        <p class="muted small">Também aceita o arquivo <code>garmin-sync.json</code> do script de sincronização (veja o LEIA-ME do projeto), para atualizar sem esperar uma nova exportação. Importar de novo só acrescenta e atualiza: nada se perde.</p>
+        <button class="btn ghost danger" type="button" id="btnGarminClear" hidden>Apagar dados do Garmin</button>
+      </div>
     </section>
 
     <!-- ============ HISTÓRICO ============ -->
@@ -155,6 +209,7 @@
 
   <nav class="tabbar" aria-label="Navegação">
     <button data-goto="weigh" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 9a4 4 0 0 1 8 0"/><path d="M12 9l1.5-2"/></svg>Pesar</button>
+    <button data-goto="health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 5.6a5.4 5.4 0 0 0-7.7 0L12 6.7l-1.1-1.1a5.4 5.4 0 0 0-7.7 7.7L12 22l8.8-8.7a5.4 5.4 0 0 0 0-7.7z"/><path d="M3 12h4l2-3 3 6 2-3h7"/></svg>Saúde</button>
     <button data-goto="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/></svg>Histórico</button>
     <button data-goto="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Perfil</button>
   </nav>
@@ -183,6 +238,8 @@
   <script src="js/okok.js"></script>
   <script src="js/body.js"></script>
   <script src="js/metrics.js"></script>
+  <script src="js/garmin.js"></script>
+  <script src="js/health.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
