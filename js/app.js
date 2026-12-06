@@ -7,7 +7,7 @@
   const STORE_KEY = 'balanca:v1';
   const defaults = () => ({
     profile: { name: '', sex: '', birth: '', height: '', goal: '', waist: '' },
-    settings: { fatOffset: 0, btMethod: 'auto', deviceId: '' },
+    settings: { fatOffset: 0, btMethod: 'auto', deviceId: '', hcLastSync: 0, hcOrigins: [] },
     measurements: [], // {id, ts, weight, impedance, variant}
     health: Garmin.emptyStore(), // dados do relógio Garmin (veja js/garmin.js)
   });
@@ -59,7 +59,13 @@
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
     document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.goto === view));
     if (view === 'history') renderHistory();
-    if (view === 'health') renderHealth();
+    if (view === 'health') {
+      renderHealth();
+      if (Native.isApp) {
+        renderHc();
+        if (db.settings.hcLastSync && Date.now() - db.settings.hcLastSync > 15 * 60000) hcSync(false);
+      }
+    }
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => goto(b.dataset.goto)));
@@ -169,6 +175,22 @@
 
   async function startWeigh() {
     $('#btHelp').hidden = true;
+    if (Native.isApp) {
+      // App Android: Bluetooth nativo, sem precisar de chrome://flags.
+      recent = []; best = null;
+      try {
+        await Native.ble.start(onAdvertisement);
+        return began('app');
+      } catch (e) {
+        stopWeigh(true);
+        const msg = e && e.message ? e.message : String(e);
+        log('Falha ao iniciar Bluetooth: ' + msg);
+        setStatus(/permission/i.test(msg)
+          ? 'O app precisa da permissão de <b>Dispositivos próximos</b> e <b>Localização</b> para achar a balança. Toque em <b>Pesar</b> e permita.'
+          : esc(msg) + ' Toque em <b>Pesar</b> para tentar de novo.');
+        return;
+      }
+    }
     if (!window.isSecureContext) {
       showBtHelp('O app precisa ser aberto por um endereço https:// para usar o Bluetooth.');
       return;
@@ -243,7 +265,7 @@
     setWeight(null, 'live');
     $('#deltaLine').textContent = '';
     setStatus('Procurando a balança… <b>suba nela descalço</b> e fique parado.');
-    log('Leitura iniciada (' + (how === 'scan' ? 'escuta geral' : 'balança escolhida') + ')');
+    log('Leitura iniciada (' + (how === 'app' ? 'Bluetooth do app' : how === 'scan' ? 'escuta geral' : 'balança escolhida') + ')');
     clearTimeout(scanTimeout);
     scanTimeout = setTimeout(() => {
       if (state === 'scanning') {
@@ -260,6 +282,7 @@
     if (navigator.bluetooth) navigator.bluetooth.removeEventListener('advertisementreceived', onAdvertisement);
     if (watchAbort) { watchAbort.abort(); watchAbort = null; }
     if (watchedDevice) { watchedDevice.removeEventListener('advertisementreceived', onAdvertisement); watchedDevice = null; }
+    if (Native.isApp) Native.ble.stop();
     simStop();
     state = 'idle';
     setButton();
@@ -692,6 +715,135 @@
     }
   });
 
+  /* ---------- Health Connect (app Android) ---------- */
+  let hcBusy = false;
+  let hcState = null; // { status, granted, error }
+  const GARMIN_PKG = 'com.garmin.android.apps.connectmobile';
+  const ORIGIN_NAMES = {
+    [GARMIN_PKG]: 'Garmin Connect',
+    'com.google.android.apps.fitness': 'Google Fit',
+    'com.sec.android.app.shealth': 'Samsung Health',
+    'com.google.android.apps.healthdata': 'Health Connect',
+  };
+
+  async function refreshHcState() {
+    if (!Native.isApp) return;
+    try {
+      const status = await Native.hc.availability();
+      const granted = status === 'available' ? await Native.hc.granted() : null;
+      hcState = { status, granted };
+    } catch (e) {
+      hcState = { status: 'error', error: e && e.message ? e.message : String(e) };
+    }
+    renderHc();
+  }
+
+  function renderHc() {
+    const card = $('#hcCard');
+    card.hidden = !Native.isApp;
+    if (!Native.isApp || !hcState) return;
+    const g = hcState.granted;
+    const connected = !!(g && g.count > 0);
+    const badge = $('#hcBadge'), text = $('#hcText'), btn = $('#hcConnect');
+    $('#hcSync').hidden = !connected;
+    $('#hcSettings').hidden = !connected;
+    btn.hidden = connected;
+    badge.className = 'tag ' + (connected ? 'ok' : 'warn');
+    badge.textContent = connected ? 'conectado' : 'desconectado';
+    $('#hcSync').disabled = hcBusy;
+    if (hcBusy) { text.textContent = 'Sincronizando com o Health Connect…'; return; }
+    if (hcState.status === 'unavailable') {
+      badge.textContent = 'indisponível';
+      text.innerHTML = 'O Health Connect não está disponível neste celular. Ele já vem no Android 14 ou mais novo; no Android 9 a 13, instale-o pela Play Store.';
+      btn.textContent = 'Abrir na Play Store';
+      return;
+    }
+    if (hcState.status === 'update_required') {
+      text.textContent = 'O Health Connect precisa ser atualizado na Play Store.';
+      btn.textContent = 'Atualizar Health Connect';
+      return;
+    }
+    if (hcState.status === 'error') {
+      text.textContent = 'Erro ao acessar o Health Connect: ' + hcState.error;
+      btn.textContent = 'Tentar de novo';
+      return;
+    }
+    if (!connected) {
+      text.innerHTML = 'Conecte para o app puxar sozinho os dados que o <b>Garmin Connect</b> grava no celular: passos, sono, frequência cardíaca e treinos.' +
+        '<br><br>Antes, no app Garmin Connect, ative o envio: <b>Configurações → Apps conectados → Health Connect</b>, e libere tudo.';
+      btn.textContent = 'Conectar ao Health Connect';
+      return;
+    }
+    const last = db.settings.hcLastSync;
+    const origins = (db.settings.hcOrigins || []).map((o) => ORIGIN_NAMES[o] || o);
+    const hasGarmin = (db.settings.hcOrigins || []).includes(GARMIN_PKG);
+    let html = last
+      ? `Última sincronização: ${new Date(last).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.`
+      : 'Ainda não sincronizado.';
+    html += ` ${g.count} de ${g.total} tipos de dado liberados.`;
+    if (origins.length) html += ` Fontes: ${esc(origins.join(', '))}.`;
+    if (last && !hasGarmin) {
+      html += '<br><br><b>Nada do Garmin chegou ainda.</b> No app Garmin Connect, vá em Configurações → Apps conectados → Health Connect, ative e libere todos os dados. Depois toque em Sincronizar agora.';
+    }
+    if (g.count < g.total) html += '<br>Toque em <b>Permissões</b> para liberar os tipos que faltam.';
+    text.innerHTML = html;
+  }
+
+  async function hcSync(manual) {
+    if (!Native.isApp || hcBusy) return;
+    hcBusy = true;
+    renderHc();
+    try {
+      const status = await Native.hc.availability();
+      if (status !== 'available') { hcState = { status }; return; }
+      const g = await Native.hc.granted();
+      hcState = { status, granted: g };
+      if (!g.count) return;
+      const today = Health.keyOf(new Date());
+      // Primeira vez: até 1 ano (se o Android liberar o histórico); depois, só as últimas 2 semanas.
+      const span = db.settings.hcLastSync ? 14 : (g.history ? 365 : 31);
+      const res = await Native.hc.read(Health.addDays(today, -(span - 1)), today);
+      const data = { days: {}, activities: res.activities || [] };
+      for (const d of res.days || []) {
+        const { date, ...rest } = d;
+        if (date && Object.keys(rest).length) data.days[date] = rest;
+      }
+      const { store, newDays, newActs } = Garmin.merge(db.health, data);
+      db.health = store;
+      db.settings.hcLastSync = Date.now();
+      db.settings.hcOrigins = res.origins || [];
+      save();
+      if (res.errors && res.errors.length) log('Health Connect: ' + res.errors.join(' | '));
+      renderLatest();
+      if ($('#view-health').classList.contains('active')) renderHealth();
+      if (manual) toast(`Health Connect: ${Object.keys(data.days).length} dias lidos (${newDays} novos), ${newActs} ${newActs === 1 ? 'treino novo' : 'treinos novos'}.`);
+    } catch (e) {
+      const msg = e && e.message ? e.message : String(e);
+      hcState = Object.assign({}, hcState, { error: msg });
+      log('Erro no Health Connect: ' + msg);
+      if (manual) toast('Erro ao ler o Health Connect: ' + msg);
+    } finally {
+      hcBusy = false;
+      renderHc();
+    }
+  }
+
+  $('#hcConnect').addEventListener('click', async () => {
+    if (!hcState || hcState.status === 'error') await refreshHcState();
+    if (hcState.status !== 'available') { Native.hc.openSettings().catch(() => {}); return; }
+    try {
+      const g = await Native.hc.authorize();
+      hcState.granted = g;
+      renderHc();
+      if (g.count) hcSync(true);
+      else toast('Nenhuma permissão liberada. Toque em Conectar e marque os dados que quer trazer.');
+    } catch (e) {
+      toast('Não foi possível abrir as permissões: ' + (e && e.message ? e.message : e));
+    }
+  });
+  $('#hcSync').addEventListener('click', () => hcSync(true));
+  $('#hcSettings').addEventListener('click', () => Native.hc.openSettings().catch(() => Native.hc.authorize().then(refreshHcState)));
+
   $('#btnGarminClear').addEventListener('click', () => {
     if (!confirm('Apagar todos os dados do Garmin guardados neste celular? As pesagens não são afetadas.')) return;
     db.health = Garmin.emptyStore();
@@ -753,6 +905,13 @@
   });
 
   function download(name, text, type) {
+    if (Native.isApp) {
+      // O WebView do Android não baixa arquivos: salva e abre o menu de compartilhar (Drive, Arquivos, e-mail…).
+      Native.saveFile(name, text).catch((e) => {
+        if (!/cancel/i.test(String(e && e.message))) toast('Não foi possível salvar o arquivo: ' + (e && e.message ? e.message : e));
+      });
+      return;
+    }
     const blob = new Blob([text], { type });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -761,7 +920,7 @@
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => Health.keyOf(new Date()); // data local (toISOString seria UTC)
 
   $('#btnCsv').addEventListener('click', () => {
     const p = profileForCalc();
@@ -813,16 +972,33 @@
   /* =========================================================
    * Início
    * ========================================================= */
+  if (Native.isApp) {
+    // No app o Bluetooth é nativo: essas opções do Chrome não se aplicam.
+    $('#settingsForm select[name="btMethod"]').closest('label').hidden = true;
+    $('#btnForget').hidden = true;
+    $('#healthEmpty').innerHTML = '<strong>Traga os dados do seu relógio Garmin</strong><p>Toque em <b>Conectar ao Health Connect</b> acima. O app passa a puxar sozinho os passos, o sono, a frequência cardíaca e os treinos que o Garmin Connect grava no celular.</p>';
+    $('#importTitle').textContent = 'Importar do Garmin Connect (opcional)';
+    $('#importAppNote').hidden = false;
+  }
   fillForms();
   setButton();
   renderLatest();
+  if (Native.isApp) {
+    refreshHcState().then(() => { if (db.settings.hcLastSync) hcSync(false); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      refreshHcState().then(() => {
+        if (db.settings.hcLastSync && Date.now() - db.settings.hcLastSync > 15 * 60000) hcSync(false);
+      });
+    });
+  }
   if (!profileComplete()) $('#setupCard').hidden = false;
   window.addEventListener('resize', () => {
     if ($('#view-history').classList.contains('active')) renderChart();
     if ($('#view-health').classList.contains('active')) renderHealthChart();
   });
 
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !Native.isApp) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 })();

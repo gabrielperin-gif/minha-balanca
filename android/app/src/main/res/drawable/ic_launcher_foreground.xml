@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mesmo desenho de icons/icon.svg, centralizado na área segura do ícone adaptável (108 dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.1875"
+        android:scaleY="0.1875"
+        android:translateX="6"
+        android:translateY="6">
+        <path
+            android:pathData="M168,96 H344 A72,72 0 0 1 416,168 V344 A72,72 0 0 1 344,416 H168 A72,72 0 0 1 96,344 V168 A72,72 0 0 1 168,96 Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="28" />
+        <path
+            android:pathData="M176,232 A80,80 0 0 1 336,232"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="28"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M256,232 L286,188"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="24"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M240,232 A16,16 0 1 0 272,232 A16,16 0 1 0 240,232 Z"
+            android:fillColor="#FFFFFF" />
+    </group>
+</vector>

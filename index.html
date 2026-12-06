@@ -61,6 +61,19 @@
 
     <!-- ============ SAÚDE (Garmin) ============ -->
     <section id="view-health" class="view" aria-label="Saúde">
+      <div id="hcCard" class="card hc-card" hidden>
+        <div class="row between">
+          <h2 class="card-title">Health Connect</h2>
+          <span id="hcBadge" class="tag"></span>
+        </div>
+        <p id="hcText" class="muted small"></p>
+        <div class="row gap wrap">
+          <button class="btn primary" id="hcConnect" type="button">Conectar ao Health Connect</button>
+          <button class="btn secondary" id="hcSync" type="button" hidden>Sincronizar agora</button>
+          <button class="btn ghost" id="hcSettings" type="button" hidden>Permissões</button>
+        </div>
+      </div>
+
       <div id="healthEmpty" class="card notice">
         <strong>Traga os dados do seu relógio Garmin</strong>
         <p>Passos, sono, frequência cardíaca, VFC, estresse, Body Battery e atividades aparecem aqui, junto com as pesagens da balança.</p>
@@ -98,7 +111,8 @@
       </div>
 
       <div class="card form" id="garminImport">
-        <h2 class="card-title">Importar do Garmin Connect</h2>
+        <h2 class="card-title" id="importTitle">Importar do Garmin Connect</h2>
+        <p id="importAppNote" class="muted small" hidden>Opcional no app: o Health Connect não recebe <b>Body Battery, VFC do Garmin, estresse, nota do sono, minutos de intensidade e VO₂ máx.</b> Para ver esses números, importe a exportação do Garmin de vez em quando.</p>
         <ol class="steps">
           <li>No navegador, entre em <a href="https://www.garmin.com/account/datamanagement/exportdata/" target="_blank" rel="noopener">garmin.com → Conta → Gerenciamento de dados → Exportar dados</a> e toque em <b>Solicitar exportação</b>.</li>
           <li>O Garmin manda um e-mail com o link do arquivo <b>.zip</b> (costuma levar de minutos a algumas horas).</li>
@@ -235,6 +249,7 @@
 
   <div id="toast" class="toast" role="status" hidden></div>
 
+  <script src="js/native.js"></script>
   <script src="js/okok.js"></script>
   <script src="js/body.js"></script>
   <script src="js/metrics.js"></script>

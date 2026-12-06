@@ -1,0 +1,8 @@
+{
+  "appId": "com.minhabalanca.app",
+  "appName": "Minha Balança",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

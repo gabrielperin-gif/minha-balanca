@@ -1,9 +1,10 @@
 // Guarda o app no celular para abrir mesmo sem internet.
-const CACHE = 'balanca-v3';
+const CACHE = 'balanca-v4';
 const FILES = [
   './',
   'index.html',
   'css/styles.css',
+  'js/native.js',
   'js/okok.js',
   'js/body.js',
   'js/metrics.js',

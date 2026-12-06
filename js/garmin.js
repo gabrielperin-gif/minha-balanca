@@ -320,15 +320,32 @@
     let newDays = 0;
     for (const [k, d] of Object.entries(incoming.days || {})) {
       if (!out.days[k]) { out.days[k] = {}; newDays++; }
-      Object.assign(out.days[k], d);
+      const cur = out.days[k];
+      const { sleep, ...rest } = d;
+      Object.assign(cur, clean(rest));
+      // Sono: junta campo a campo (o Health Connect não traz a nota do sono do Garmin).
+      if (sleep) cur.sleep = Object.assign({}, cur.sleep, clean(sleep));
     }
-    const byId = new Map((out.activities || []).map((a) => [a.id, a]));
+    // Atividades: mesma id, ou mesmo horário (±2 min) vindo de outra fonte, é a mesma atividade.
+    const list = (out.activities || []).slice();
+    const byId = new Map(list.map((a) => [a.id, a]));
     let newActs = 0;
     for (const a of incoming.activities || []) {
-      if (!byId.has(a.id)) newActs++;
-      byId.set(a.id, Object.assign(byId.get(a.id) || {}, a));
+      let ex = byId.get(a.id);
+      if (ex) { Object.assign(ex, clean(a)); continue; }
+      ex = list.find((x) => Math.abs(x.ts - a.ts) < 120000);
+      if (ex) {
+        // Outra fonte: só completa o que falta (mantém nome e tipo que já existiam).
+        for (const k in a) if ((ex[k] == null || ex[k] === '') && a[k] != null && a[k] !== '' && k !== 'id') ex[k] = a[k];
+        if (ex.type === 'other' && a.type && a.type !== 'other') ex.type = a.type;
+        continue;
+      }
+      const copy = clean(a);
+      list.push(copy);
+      byId.set(copy.id, copy);
+      newActs++;
     }
-    out.activities = [...byId.values()].sort((a, b) => a.ts - b.ts);
+    out.activities = list.sort((a, b) => a.ts - b.ts);
     out.importedAt = Date.now();
     return { store: out, newDays, newActs };
   }

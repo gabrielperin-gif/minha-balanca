@@ -1,2 +1,5 @@
 .claude/
 garmin-sync.json
+node_modules/
+www/
+dist/

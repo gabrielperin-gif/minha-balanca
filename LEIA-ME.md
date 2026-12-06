@@ -12,7 +12,43 @@ App próprio, sem propaganda, para a balança de bioimpedância Wellmix (protoco
 
 ## Dados do relógio Garmin (aba Saúde)
 
-O Garmin não oferece API para apps pessoais (a Health API é só para empresas aprovadas), então os dados entram por arquivo. Há dois jeitos:
+Há dois caminhos: o **app Android**, que puxa os dados sozinho pelo Health Connect, e a **importação por arquivo**, que funciona também na versão web e traz as métricas exclusivas do Garmin.
+
+### App Android (recomendado)
+
+O mesmo app, empacotado como app de Android com o [Capacitor](https://capacitorjs.com). Em relação à versão web:
+
+- **Dados do Garmin automáticos:** lê do **Health Connect** o que o Garmin Connect grava no celular (passos, distância, calorias, andares, frequência cardíaca, FC de repouso, sono com fases, treinos, SpO₂, respiração). Sincroniza sozinho ao abrir o app.
+- **Bluetooth nativo:** lê a balança sem precisar mexer em `chrome://flags`.
+- **Backup e planilha** abrem o menu de compartilhar do Android (salvar no Drive, nos Arquivos, mandar por e-mail).
+
+**Instalar no celular**
+
+1. No **Garmin Connect**: Configurações → Apps conectados → **Health Connect** → ative e libere todos os dados.
+2. Copie `dist/MinhaBalanca.apk` para o celular (Google Drive, cabo USB ou mandando para você mesmo) e abra. O Android pede para permitir instalar apps dessa origem; permita. Se o Play Protect avisar que o app é desconhecido, toque em "Instalar mesmo assim" (é o seu app, sem passar pela Play Store).
+3. Abra o app → **Saúde** → **Conectar ao Health Connect** e libere tudo.
+4. Na primeira pesagem, permita **Dispositivos próximos** e **Localização** (o Android exige isso para achar a balança).
+
+O Health Connect já vem no Android 14 ou mais novo. No Android 9 a 13, instale-o pela Play Store.
+
+**O que o Health Connect não recebe do Garmin:** Body Battery, VFC do Garmin, estresse, nota do sono, minutos de intensidade e VO₂ máx. são métricas exclusivas do Garmin. Para tê-las, importe a exportação do Garmin (abaixo) de vez em quando. O app junta as duas fontes sem duplicar nada.
+
+**Gerar o APK**
+
+Requisitos (uma vez só): Node 24+, JDK 21 (`winget install Microsoft.OpenJDK.21`) e as ferramentas de linha de comando do Android SDK em `%LOCALAPPDATA%\Android\Sdk` (o Gradle baixa o resto).
+
+```
+npm install
+npm run apk
+```
+
+O APK sai em `dist/MinhaBalanca.apk`. O código web continua na raiz (é o que o GitHub Pages publica); `npm run sync` copia tudo para `www/` e para o projeto `android/`. O código nativo do Health Connect fica em `android/app/src/main/java/com/minhabalanca/app/HealthConnectPlugin.kt`.
+
+> Nota técnica: `scripts/build-apk.ps1` aponta o `jdk.net.unixdomain.tmpdir` do Java para `C:\Users\Public\jt`. No Windows, o Java falha com "Unable to establish loopback connection" quando a pasta TEMP tem nome curto (como `GABRIE~1`), o que acontece com nomes de usuário com espaço.
+
+### Importação por arquivo
+
+O Garmin não oferece API para apps pessoais (a Health API é só para empresas aprovadas), então, fora do Health Connect, os dados entram por arquivo. Há dois jeitos:
 
 **1. Exportação oficial (recomendado para o histórico)**
 
@@ -46,11 +82,14 @@ Importar de novo nunca apaga nada: dias e atividades são juntados, e o dado mai
 | `js/metrics.js` | Cartões dos índices, barras de faixa e explicações |
 | `js/garmin.js` | Leitura do ZIP de exportação do Garmin e do JSON do script |
 | `js/health.js` | Aba Saúde: resumo do dia, gráficos, análise e atividades |
+| `js/native.js` | Ponte com o app Android: Bluetooth nativo, Health Connect e arquivos |
+| `android/` | Projeto Android (Capacitor), com o plugin do Health Connect |
+| `scripts/` | `build-web.mjs` (copia o app para `www/`) e `build-apk.ps1` (gera o APK) |
 | `tools/garmin_sync.py` | Script opcional que baixa os dados do Garmin Connect |
 | `js/app.js` | Lógica: pesagem, saúde, histórico, perfil, backup |
 | `sw.js` + `manifest.webmanifest` | Instalar na tela inicial e abrir sem internet |
 
-## Para usar no celular (Android)
+## Para usar no celular pelo navegador (sem instalar o APK)
 
 1. O app precisa estar publicado num endereço **https://** (GitHub Pages, Vercel, Netlify etc.).
 2. Abra o endereço no **Chrome do Android**.
