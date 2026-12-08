@@ -111,5 +111,12 @@
     return 'Documentos/' + path;
   }
 
-  global.Native = { isApp, ble, hc, saveFile, autoBackup, _hexToDataView: hexToDataView };
+  // Câmera do diário (js/label.js interpreta o texto da tabela nutricional).
+  const scan = {
+    barcode: () => plugin('Scanner').barcode().then((r) => r.code),
+    label: () => plugin('Scanner').label(),
+  };
+  const isCancel = (e) => /cancel/i.test(String((e && (e.code || e.message)) || e));
+
+  global.Native = { isApp, ble, hc, saveFile, autoBackup, scan, isCancel, _hexToDataView: hexToDataView };
 })(window);

@@ -299,6 +299,8 @@
       <input id="foodQuery" type="search" placeholder="Ex.: 1 ovo, 100 g de arroz, 100 g de patinho" autocomplete="off" enterkeyhint="search">
       <div id="foodResults" class="food-results"></div>
       <div class="row gap wrap food-actions">
+        <button class="btn secondary small app-only" id="foodBarcode" type="button" hidden>📷 Código de barras</button>
+        <button class="btn secondary small app-only" id="foodLabel" type="button" hidden>📷 Foto da tabela</button>
         <button class="btn ghost small" id="foodOnline" type="button">Buscar produto de marca (internet)</button>
         <button class="btn ghost small" id="foodCustomBtn" type="button">Criar alimento</button>
       </div>
@@ -320,8 +322,11 @@
     </div>
     <div id="foodCustomPane" hidden>
       <form id="customForm" class="form">
-        <p class="muted small">Copie da tabela nutricional da embalagem.</p>
-        <label>Nome <input name="name" type="text" required></label>
+        <button class="btn secondary app-only" id="customPhoto" type="button" hidden>📷 Fotografar a tabela nutricional</button>
+        <p class="muted small" id="customHint">Copie da tabela nutricional da embalagem.</p>
+        <div id="customWarn" class="notice warn card small" hidden></div>
+        <input type="hidden" name="code">
+        <label>Nome <input name="name" type="text" required placeholder="Ex.: Iogurte natural Marca X"></label>
         <div class="row gap">
           <label class="grow">Porção (g ou ml) <input name="portion" type="text" inputmode="decimal" value="100"></label>
           <label class="grow2">Nome da porção <input name="portionName" type="text" placeholder="Ex.: 1 pote, 2 fatias"></label>
@@ -391,6 +396,7 @@
   <script src="js/foods-taco.js"></script>
   <script src="js/foods.js"></script>
   <script src="js/plan.js"></script>
+  <script src="js/label.js"></script>
   <script src="js/today.js"></script>
   <script src="js/app.js"></script>
 </body>

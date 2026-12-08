@@ -749,14 +749,78 @@
   $('#foodQuery').addEventListener('input', () => { if (fs) fs.quickIndex = null; });
 
   /* ---------- Alimento próprio ---------- */
-  $('#foodCustomBtn').addEventListener('click', () => {
+  function openCustom(opts = {}) {
     const f = $('#customForm');
     f.reset();
-    f.name.value = $('#foodQuery').value.trim();
+    f.name.value = opts.name != null ? opts.name : $('#foodQuery').value.trim();
     f.portion.value = '100';
+    f.code.value = opts.code || '';
+    $('#customHint').innerHTML = opts.hint || (Native.isApp ? 'Fotografe a tabela da embalagem ou copie os números à mão.' : 'Copie da tabela nutricional da embalagem.');
+    $('#customWarn').hidden = true;
     showPane('custom');
-  });
+  }
+  $('#foodCustomBtn').addEventListener('click', () => openCustom());
   $('#customBack').addEventListener('click', () => showPane('search'));
+
+  /* ---------- Câmera (só no app Android) ---------- */
+  if (Native.isApp) document.querySelectorAll('.app-only').forEach((el) => { el.hidden = false; });
+
+  const busy = (btn, on, label) => { btn.disabled = on; if (label) btn.textContent = label; };
+
+  // Lê a foto da tabela e preenche o formulário (por porção, como na embalagem).
+  async function photoToForm() {
+    const btn = $('#customPhoto');
+    const old = btn.textContent;
+    busy(btn, true, 'Lendo a tabela…');
+    try {
+      const ocr = await Native.scan.label();
+      const r = Label.parse(ocr);
+      const f = $('#customForm');
+      const usePortion = r.portion && Object.keys(r.perPortion).length;
+      const vals = usePortion ? r.perPortion : r.per100;
+      f.portion.value = String(usePortion ? r.portion : 100).replace('.', ',');
+      if (usePortion && r.portionName) f.portionName.value = r.portionName;
+      for (const k of ['kcal', 'p', 'c', 'f', 'sat', 'fib', 'na']) f[k].value = vals[k] != null ? String(vals[k]).replace('.', ',') : '';
+      const warn = $('#customWarn');
+      const msgs = r.found
+        ? [`Li ${r.found} ${r.found === 1 ? 'valor' : 'valores'} da tabela${usePortion ? ` (porção de ${fmt(r.portion, r.portion % 1 ? 1 : 0)} g)` : ' (por 100 g)'}. <b>Confira os números</b> com a embalagem antes de salvar.`].concat(r.warnings)
+        : r.warnings;
+      warn.innerHTML = msgs.map((m) => `<div>${m}</div>`).join('');
+      warn.hidden = false;
+      warn.classList.toggle('warn', !r.found || r.warnings.length > 0);
+      if (!f.name.value) f.name.focus();
+      App.log('Tabela lida: ' + JSON.stringify({ portion: r.portion, perPortion: r.perPortion, per100: r.per100 }));
+    } catch (e) {
+      if (!Native.isCancel(e)) App.toast('Não foi possível ler a foto: ' + (e && e.message ? e.message : e));
+    } finally {
+      busy(btn, false, old);
+    }
+  }
+  $('#customPhoto').addEventListener('click', photoToForm);
+  $('#foodLabel').addEventListener('click', () => { openCustom(); photoToForm(); });
+
+  // Código de barras: alimento já salvo → Open Food Facts → foto da tabela.
+  $('#foodBarcode').addEventListener('click', async () => {
+    const btn = $('#foodBarcode');
+    let code;
+    try { code = await Native.scan.barcode(); } catch (e) {
+      if (!Native.isCancel(e)) App.toast('Não foi possível ler o código: ' + (e && e.message ? e.message : e));
+      return;
+    }
+    const mine = db().foods.custom.find((x) => x.code === code);
+    if (mine) { fs.quickIndex = null; openAmount(Foods.get(mine.id), null); return; }
+    let p = null;
+    if (navigator.onLine) {
+      busy(btn, true, 'Buscando…');
+      try { p = await Foods.byBarcode(code); } catch (e) { /* segue para a foto */ }
+      busy(btn, false, '📷 Código de barras');
+    }
+    if (p) { fs.quickIndex = null; openAmount(p, null); return; }
+    openCustom({
+      code, name: '',
+      hint: `Código ${esc(code)} ${navigator.onLine ? 'não está na Open Food Facts' : 'não pôde ser buscado (sem internet)'}. Fotografe a tabela nutricional; da próxima vez, o código de barras já traz este alimento.`,
+    });
+  });
   $('#customForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.target;
@@ -772,6 +836,7 @@
       id: 'u' + uid(), name: f.name.value.trim(), src: 'user', n,
       portions: portion !== 100 ? [{ label: f.portionName.value.trim() || 'porção', g: portion }] : [],
     };
+    if (f.code.value) food.code = f.code.value;
     db().foods.custom.push(food);
     App.save();
     syncFoods();

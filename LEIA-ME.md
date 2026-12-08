@@ -25,6 +25,13 @@ Para quem mexer no código: a chave do armazenamento (`balanca:v1` em `js/app.js
 ## Diário, plano e nível do físico
 
 - **Diário:** escreva do jeito que fala, como `1 ovo, 100 g de arroz, 100 g de patinho, 2 colheres de feijão`, e o app entende quantidades, medidas caseiras (unidade, colher, concha, fatia, copo…) e o alimento. Os valores vêm da **TACO** (Tabela Brasileira de Composição de Alimentos, 4ª ed., NEPA/Unicamp), com 593 alimentos que funcionam sem internet. Produtos de marca podem ser buscados na **Open Food Facts** (precisa de internet; o produto fica salvo depois) ou cadastrados à mão pela tabela da embalagem. Cada refeição pode virar um **cardápio** do plano, para repetir com um toque.
+- **Câmera (app Android):** em Diário → Adicionar há dois botões:
+  - **📷 Código de barras:** acha o produto nos seus alimentos salvos ou na Open Food Facts.
+  - **📷 Foto da tabela:** recorta a tabela nutricional, lê o texto e preenche o formulário (porção, calorias, carboidratos, proteínas, gorduras totais e saturadas, fibras e sódio).
+
+  A leitura entende o modelo novo da Anvisa (colunas "100 g | porção | %VD") e o antigo ("Quantidade por porção"), e avisa quando as calorias não batem com os macros. Você sempre confere antes de salvar. Se o código de barras não estiver na Open Food Facts, o app pede a foto da tabela e guarda o código: da próxima vez, ler o código já traz o alimento.
+
+  Tudo roda no celular com o ML Kit do Google Play Services. Não precisa de permissão de câmera, e a foto não sai do aparelho. Na primeira vez, o Play Services pode levar um minuto para baixar o leitor. O código nativo está em `android/app/src/main/java/com/minhabalanca/app/ScannerPlugin.kt` e a leitura da tabela em `js/label.js`.
 - **Plano:** objetivo (perder gordura, manter, ganhar massa), meta de peso (com sugestões pela sua massa magra), ritmo e proteína por kg. O gasto diário vem, nesta ordem: do **diário + balança** (o mais fiel, depois de 2 semanas de registros), da **média do Garmin** ou de uma **estimativa** pelo metabolismo basal. O déficit é limitado a 25% do gasto e nunca fica abaixo do metabolismo basal.
 - **Nível do físico:** a pontuação de 0 a 100 agora é contínua, e 100 é físico de atleta (estar só dentro das faixas saudáveis dá de 65 a 75). São 6 níveis (Precisa de atenção, Regular, Saudável, Em forma, Atlético, Elite) e o app mostra quantos kg de gordura a menos ou de músculo a mais faltam para o próximo, além do seu recorde.
 - **Medidas:** cada medição fica no histórico (antes a cintura era um campo só, sobrescrito). A pontuação de cada pesagem usa a cintura medida mais perto daquela data. Com cintura e pescoço (e quadril, para mulheres), o app calcula a gordura pela fita (método da Marinha dos EUA), uma segunda opinião sobre a balança.
@@ -115,6 +122,7 @@ Importar de novo nunca apaga nada: dias e atividades são juntados, e o dado mai
 | `tools/garmin_sync.py` | Script opcional que baixa os dados do Garmin Connect |
 | `js/foods-taco.js` | Tabela TACO (gerada por `tools/taco_to_js.py`) |
 | `js/foods.js` | Busca de alimentos, porções caseiras, nutrientes e recomendações diárias, Open Food Facts |
+| `js/label.js` | Lê a tabela nutricional fotografada (texto do ML Kit → valores por porção e por 100 g) |
 | `js/plan.js` | Tendência do peso, gasto calórico, metas, projeção e gordura pela fita |
 | `js/today.js` | Telas Hoje, Diário, Medidas e Plano |
 | `js/app.js` | Lógica: pesagem, saúde, histórico, perfil, armazenamento e backup |
