@@ -1,4 +1,4 @@
-# Gera o APK do app Android (versão de testes/debug) em dist\MinhaBalanca.apk
+# Gera o APK do app Android em dist\MinhaSaude.apk
 #   powershell -ExecutionPolicy Bypass -File scripts\build-apk.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -22,6 +22,18 @@ $jt = 'C:\Users\Public\jt'
 New-Item -ItemType Directory -Force $jt | Out-Null
 $env:JAVA_TOOL_OPTIONS = "-Djdk.net.unixdomain.tmpdir=$jt"
 
+# Chave de assinatura fixa (veja android/app/build.gradle). Criada uma vez, a partir da
+# chave de debug que assinou o APK já instalado, para as atualizações instalarem por cima.
+$ksDir = Join-Path $env:USERPROFILE '.minha-saude'
+$ks = Join-Path $ksDir 'assinatura.keystore'
+if (-not (Test-Path $ks)) {
+  $debugKs = Join-Path $env:USERPROFILE '.android\debug.keystore'
+  if (-not (Test-Path $debugKs)) { throw "Sem chave de assinatura. Copie a sua para $ks" }
+  New-Item -ItemType Directory -Force $ksDir | Out-Null
+  Copy-Item $debugKs $ks
+  Write-Host "Chave de assinatura criada em $ks. GUARDE UMA COPIA (ex.: no Google Drive): sem ela, o app nao atualiza por cima."
+}
+
 npm run sync
 if ($LASTEXITCODE) { throw 'Falha no cap sync' }
 Push-Location android
@@ -31,5 +43,5 @@ try {
 } finally { Pop-Location }
 
 New-Item -ItemType Directory -Force dist | Out-Null
-Copy-Item 'android\app\build\outputs\apk\debug\app-debug.apk' 'dist\MinhaBalanca.apk' -Force
-Write-Host "APK pronto: $root\dist\MinhaBalanca.apk"
+Copy-Item 'android\app\build\outputs\apk\debug\app-debug.apk' 'dist\MinhaSaude.apk' -Force
+Write-Host "APK pronto: $root\dist\MinhaSaude.apk"

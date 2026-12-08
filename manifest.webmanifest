@@ -1,7 +1,7 @@
 {
-  "name": "Minha Balança",
-  "short_name": "Balança",
-  "description": "App sem propaganda para balança de bioimpedância Bluetooth (OKOK / Wellmix).",
+  "name": "Minha Saúde",
+  "short_name": "Minha Saúde",
+  "description": "Saúde em um app: balança de bioimpedância, relógio Garmin, diário alimentar, medidas e plano.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",

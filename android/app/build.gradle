@@ -13,8 +13,10 @@ android {
     defaultConfig {
         applicationId "com.minhabalanca.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Sempre crescente (minutos/10 desde 1970): cada APK novo instala POR CIMA do
+        // anterior, sem desinstalar, e os dados do app ficam.
+        versionCode((int) (System.currentTimeMillis() / 600000L))
+        versionName "2.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -25,6 +27,21 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
+    }
+    // Assinatura fixa. O Android só aceita atualizar um app por cima se o APK novo
+    // tiver a MESMA assinatura do instalado; com outra, é preciso desinstalar, e
+    // desinstalar apaga os dados. scripts/build-apk.ps1 cria esta chave uma vez
+    // (cópia da chave de debug que assinou o primeiro APK). Guarde uma cópia dela.
+    signingConfigs {
+        debug {
+            def ks = new File(System.getProperty("user.home"), ".minha-saude/assinatura.keystore")
+            if (ks.exists()) {
+                storeFile ks
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
     }
     buildTypes {
         release {

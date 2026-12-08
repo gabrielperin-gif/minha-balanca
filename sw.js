@@ -1,5 +1,6 @@
 // Guarda o app no celular para abrir mesmo sem internet.
-const CACHE = 'balanca-v4';
+// O cache guarda só os arquivos do app; os seus dados ficam no localStorage e não são afetados.
+const CACHE = 'balanca-v5';
 const FILES = [
   './',
   'index.html',
@@ -10,6 +11,10 @@ const FILES = [
   'js/metrics.js',
   'js/garmin.js',
   'js/health.js',
+  'js/foods-taco.js',
+  'js/foods.js',
+  'js/plan.js',
+  'js/today.js',
   'js/app.js',
   'manifest.webmanifest',
   'icons/icon.svg',

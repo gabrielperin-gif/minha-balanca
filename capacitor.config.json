@@ -1,6 +1,6 @@
 {
   "appId": "com.minhabalanca.app",
-  "appName": "Minha Balança",
+  "appName": "Minha Saúde",
   "webDir": "www",
   "android": {
     "allowMixedContent": false

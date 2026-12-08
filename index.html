@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Minha Balança</title>
-  <meta name="description" content="App sem propaganda para balança de bioimpedância Bluetooth (OKOK / Wellmix), com os dados de saúde do relógio Garmin.">
+  <title>Minha Saúde</title>
+  <meta name="description" content="Saúde em um app, sem propaganda: balança de bioimpedância (OKOK / Wellmix), relógio Garmin, diário alimentar, medidas e plano.">
   <meta name="theme-color" content="#0f766e">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -13,13 +13,34 @@
 </head>
 <body>
   <header class="topbar">
-    <h1>Minha Balança</h1>
+    <h1>Minha Saúde</h1>
     <span id="profileName" class="topbar-sub"></span>
   </header>
 
   <main>
+    <!-- ============ HOJE ============ -->
+    <section id="view-today" class="view active" aria-label="Hoje">
+      <div id="todayMain"></div>
+    </section>
+
+    <!-- ============ DIÁRIO ALIMENTAR ============ -->
+    <section id="view-diary" class="view" aria-label="Diário">
+      <div class="row between day-nav">
+        <button class="icon-btn" id="diaryPrev" aria-label="Dia anterior">‹</button>
+        <h2 class="section-title" id="diaryTitle" title="Voltar para hoje"></h2>
+        <button class="icon-btn" id="diaryNext" aria-label="Próximo dia">›</button>
+      </div>
+      <div id="diaryMain"></div>
+      <p class="muted small">Valores nutricionais da Tabela Brasileira de Composição de Alimentos (TACO, NEPA/Unicamp) e, para produtos de marca, da Open Food Facts.</p>
+    </section>
+
     <!-- ============ PESAR ============ -->
-    <section id="view-weigh" class="view active" aria-label="Pesar">
+    <section id="view-weigh" class="view" aria-label="Pesar">
+      <div class="seg subnav" role="tablist">
+        <button data-goto="weigh">Pesar</button>
+        <button data-goto="history">Evolução</button>
+        <button data-goto="measures">Medidas</button>
+      </div>
       <div id="setupCard" class="card notice" hidden>
         <strong>Antes de começar</strong>
         <p>Preencha seu perfil (sexo, nascimento e altura) para calcular gordura, músculo e os demais índices.</p>
@@ -53,6 +74,7 @@
 
       <h2 class="section-title" id="resultsTitle" hidden>Última medição</h2>
       <div id="scoreCard" class="card score-card" hidden></div>
+      <div id="levelCard" class="card level-card" hidden></div>
       <div id="analysisCard" class="card analysis-card" hidden></div>
       <h2 class="section-title" id="metricsTitle" hidden>Seus índices <span class="muted small">· toque para entender cada um</span></h2>
       <div id="results" class="metrics"></div>
@@ -126,7 +148,12 @@
     </section>
 
     <!-- ============ HISTÓRICO ============ -->
-    <section id="view-history" class="view" aria-label="Histórico">
+    <section id="view-history" class="view" aria-label="Evolução">
+      <div class="seg subnav" role="tablist">
+        <button data-goto="weigh">Pesar</button>
+        <button data-goto="history">Evolução</button>
+        <button data-goto="measures">Medidas</button>
+      </div>
       <div class="card">
         <div class="row between">
           <h2 class="card-title">Evolução do peso</h2>
@@ -152,6 +179,23 @@
       </div>
     </section>
 
+    <!-- ============ MEDIDAS (fita métrica) ============ -->
+    <section id="view-measures" class="view" aria-label="Medidas">
+      <div class="seg subnav" role="tablist">
+        <button data-goto="weigh">Pesar</button>
+        <button data-goto="history">Evolução</button>
+        <button data-goto="measures">Medidas</button>
+      </div>
+      <form id="measureForm" class="card form">
+        <h2 class="card-title">Registrar medidas</h2>
+        <p class="muted small">Use uma fita métrica, de manhã, antes de comer. Cada registro fica guardado no histórico; nada é sobrescrito.</p>
+        <label>Data <input name="date" type="date" required></label>
+        <div class="measure-fields"></div>
+        <button class="btn primary" type="submit">Salvar medidas</button>
+      </form>
+      <div id="measuresMain"></div>
+    </section>
+
     <!-- ============ PERFIL ============ -->
     <section id="view-profile" class="view" aria-label="Perfil">
       <form id="profileForm" class="card form">
@@ -164,10 +208,7 @@
         </fieldset>
         <label>Data de nascimento <input name="birth" type="date" required></label>
         <label>Altura (cm) <input name="height" type="number" inputmode="numeric" min="90" max="230" required></label>
-        <label>Meta de peso (kg) <input name="goal" type="number" inputmode="decimal" step="0.1" min="20" max="250" placeholder="Opcional"></label>
-        <label>Cintura (cm) <input name="waist" type="number" inputmode="decimal" step="0.5" min="40" max="200" placeholder="Opcional">
-          <span class="muted small">Meça com fita na altura do umbigo, sem apertar. Melhora a estimativa de gordura visceral. Atualize de vez em quando.</span>
-        </label>
+        <p class="muted small">A meta de peso fica no <b>Plano</b> (aba Hoje) e a cintura em <b>Corpo → Medidas</b>, com histórico.</p>
         <button class="btn primary" type="submit">Salvar perfil</button>
         <p id="profileSaved" class="muted small" hidden>Perfil salvo.</p>
       </form>
@@ -191,7 +232,8 @@
 
       <div class="card form">
         <h2 class="card-title">Seus dados</h2>
-        <p class="muted small">Tudo fica guardado só neste celular. Faça backup de vez em quando.</p>
+        <p class="muted small">Tudo fica guardado neste celular, e as atualizações do app não apagam nada. Só desinstalar o app ou "limpar dados" apaga.</p>
+        <p id="backupStatus" class="small"></p>
         <div class="row gap wrap">
           <button class="btn secondary" id="btnCsv">Exportar planilha (CSV)</button>
           <button class="btn secondary" id="btnBackup">Fazer backup</button>
@@ -222,9 +264,10 @@
   </main>
 
   <nav class="tabbar" aria-label="Navegação">
-    <button data-goto="weigh" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 9a4 4 0 0 1 8 0"/><path d="M12 9l1.5-2"/></svg>Pesar</button>
+    <button data-goto="today" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Hoje</button>
+    <button data-goto="diary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8a2 2 0 0 0 4 0V3"/><path d="M9 11v10"/><path d="M17 3c-2 2-2 6 0 8v10"/></svg>Diário</button>
+    <button data-goto="weigh" data-views="weigh history measures"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 9a4 4 0 0 1 8 0"/><path d="M12 9l1.5-2"/></svg>Corpo</button>
     <button data-goto="health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 5.6a5.4 5.4 0 0 0-7.7 0L12 6.7l-1.1-1.1a5.4 5.4 0 0 0-7.7 7.7L12 22l8.8-8.7a5.4 5.4 0 0 0 0-7.7z"/><path d="M3 12h4l2-3 3 6 2-3h7"/></svg>Saúde</button>
-    <button data-goto="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/></svg>Histórico</button>
     <button data-goto="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Perfil</button>
   </nav>
 
@@ -247,6 +290,96 @@
     <div id="infoBody" class="info-body"></div>
   </dialog>
 
+  <dialog id="foodDialog" class="tall">
+    <div class="dialog-head">
+      <h2 id="foodTitle">Adicionar</h2>
+      <button class="icon-btn" id="foodClose" aria-label="Fechar">✕</button>
+    </div>
+    <div id="foodSearchPane">
+      <input id="foodQuery" type="search" placeholder="Ex.: 1 ovo, 100 g de arroz, 100 g de patinho" autocomplete="off" enterkeyhint="search">
+      <div id="foodResults" class="food-results"></div>
+      <div class="row gap wrap food-actions">
+        <button class="btn ghost small" id="foodOnline" type="button">Buscar produto de marca (internet)</button>
+        <button class="btn ghost small" id="foodCustomBtn" type="button">Criar alimento</button>
+      </div>
+    </div>
+    <div id="foodAmountPane" class="form" hidden>
+      <div id="amtName" class="amt-name"></div>
+      <div class="row gap">
+        <label class="grow">Quantidade <input id="amtQty" type="text" inputmode="decimal"></label>
+        <label class="grow2">Medida <select id="amtUnit"></select></label>
+      </div>
+      <label>Refeição <select id="amtMeal"></select></label>
+      <div id="amtPreview" class="amt-preview"></div>
+      <div class="row gap wrap">
+        <button class="btn primary" id="amtSave" type="button">Adicionar</button>
+        <button class="btn ghost" id="amtBack" type="button">Voltar</button>
+        <button class="btn ghost danger" id="amtDelete" type="button" hidden>Remover do diário</button>
+      </div>
+      <button class="btn ghost danger small" id="amtDeleteFood" type="button" hidden>Apagar este alimento da lista</button>
+    </div>
+    <div id="foodCustomPane" hidden>
+      <form id="customForm" class="form">
+        <p class="muted small">Copie da tabela nutricional da embalagem.</p>
+        <label>Nome <input name="name" type="text" required></label>
+        <div class="row gap">
+          <label class="grow">Porção (g ou ml) <input name="portion" type="text" inputmode="decimal" value="100"></label>
+          <label class="grow2">Nome da porção <input name="portionName" type="text" placeholder="Ex.: 1 pote, 2 fatias"></label>
+        </div>
+        <p class="muted small">Valores <b>por porção</b>:</p>
+        <div class="grid2">
+          <label>Calorias (kcal) <input name="kcal" type="text" inputmode="decimal" required></label>
+          <label>Proteínas (g) <input name="p" type="text" inputmode="decimal"></label>
+          <label>Carboidratos (g) <input name="c" type="text" inputmode="decimal"></label>
+          <label>Gorduras totais (g) <input name="f" type="text" inputmode="decimal"></label>
+          <label>Gorduras saturadas (g) <input name="sat" type="text" inputmode="decimal"></label>
+          <label>Fibras (g) <input name="fib" type="text" inputmode="decimal"></label>
+          <label>Sódio (mg) <input name="na" type="text" inputmode="decimal"></label>
+        </div>
+        <div class="row gap">
+          <button class="btn primary" type="submit">Salvar alimento</button>
+          <button class="btn ghost" type="button" id="customBack">Voltar</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="planDialog" class="tall">
+    <div class="dialog-head">
+      <h2>Seu plano</h2>
+      <button class="icon-btn" id="planClose" aria-label="Fechar">✕</button>
+    </div>
+    <form id="planForm" class="form">
+      <label>Objetivo <select name="goal"></select></label>
+      <label>Meta de peso (kg) <input name="targetWeight" type="text" inputmode="decimal" placeholder="Opcional"></label>
+      <div id="planSuggest"></div>
+      <label>Ritmo <select name="rate"></select>
+        <span class="muted small">Perder 0,5% a 1% do peso por semana preserva melhor os músculos.</span></label>
+      <label>Proteína por kg de peso
+        <select name="protein">
+          <option value="1.6">1,6 g/kg (mínimo para quem treina)</option>
+          <option value="1.8">1,8 g/kg (recomendado)</option>
+          <option value="2">2,0 g/kg</option>
+          <option value="2.2">2,2 g/kg (déficit agressivo ou muito treino)</option>
+        </select></label>
+      <label>Gordura (% das calorias)
+        <select name="fatPct">
+          <option value="20">20%</option><option value="25">25%</option><option value="27">27% (padrão)</option><option value="30">30%</option><option value="35">35%</option>
+        </select></label>
+      <details>
+        <summary class="muted small">Ajustes avançados</summary>
+        <label>Nível de atividade <select name="activity"></select>
+          <span class="muted small">Só é usado enquanto não houver dados do relógio nem do diário.</span></label>
+        <label>Gasto diário fixo (kcal) <input name="tdeeManual" type="text" inputmode="numeric" placeholder="Automático">
+          <span class="muted small">Deixe vazio para o app calcular.</span></label>
+        <label>Meta de água (ml) <input name="water" type="text" inputmode="numeric" placeholder="Automática (35 ml por kg)"></label>
+      </details>
+      <div id="planPreview" class="plan-preview"></div>
+      <button class="btn primary" type="submit">Salvar plano</button>
+      <p class="muted small">Metas calculadas com base em diretrizes gerais (proteína de 1,6 a 2,2 g/kg, déficit de até 25%, mínimo no metabolismo basal). Não substituem acompanhamento de nutricionista ou médico.</p>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="js/native.js"></script>
@@ -255,6 +388,10 @@
   <script src="js/metrics.js"></script>
   <script src="js/garmin.js"></script>
   <script src="js/health.js"></script>
+  <script src="js/foods-taco.js"></script>
+  <script src="js/foods.js"></script>
+  <script src="js/plan.js"></script>
+  <script src="js/today.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

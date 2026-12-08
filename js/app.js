@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  const App = window.App; // criado em js/today.js; aqui ganha o acesso aos dados
 
   /* =========================================================
    * Armazenamento (tudo local, neste aparelho)
@@ -10,33 +11,115 @@
     settings: { fatOffset: 0, btMethod: 'auto', deviceId: '', hcLastSync: 0, hcOrigins: [] },
     measurements: [], // {id, ts, weight, impedance, variant}
     health: Garmin.emptyStore(), // dados do relógio Garmin (veja js/garmin.js)
+    measures: [],     // fita métrica: {id, ts, waist, hip, neck, chest, arm, thigh} em cm
+    plan: Plan.defaultPlan(),
+    diary: {},        // { 'AAAA-MM-DD': [{id, m: refeição, f: alimento, g: gramas, q: quantidade, u: porção}] }
+    water: {},        // { 'AAAA-MM-DD': ml }
+    foods: { custom: [], portions: {}, usage: {} }, // alimentos criados e mais usados
   });
+
+  // Aceita dados antigos (de versões anteriores ou de backup) e completa o que faltar.
+  function normalizeDb(d) {
+    const base = defaults();
+    const out = {
+      profile: Object.assign(base.profile, d.profile),
+      settings: Object.assign(base.settings, d.settings),
+      measurements: Array.isArray(d.measurements) ? d.measurements.filter((m) => m && Number.isFinite(m.ts) && Number.isFinite(m.weight)) : [],
+      health: Garmin.normalize(d.health),
+      measures: Array.isArray(d.measures) ? d.measures.filter((m) => m && Number.isFinite(m.ts)) : [],
+      plan: Object.assign(base.plan, d.plan),
+      diary: d.diary && typeof d.diary === 'object' ? d.diary : {},
+      water: d.water && typeof d.water === 'object' ? d.water : {},
+      foods: Object.assign(base.foods, d.foods),
+    };
+    // A cintura ficava só no perfil (um valor, sobrescrito a cada atualização): vira a primeira medida do histórico.
+    if (Number(out.profile.waist) && !out.measures.length) {
+      out.measures.push({ id: 'w' + Date.now().toString(36), ts: Date.now(), waist: Number(out.profile.waist) });
+    }
+    out.profile.waist = '';
+    // A meta de peso passou para o plano.
+    if (Number(out.profile.goal) && !Number(out.plan.targetWeight)) out.plan.targetWeight = Number(out.profile.goal);
+    out.profile.goal = '';
+    return out;
+  }
 
   function load() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return defaults();
-      const d = JSON.parse(raw);
-      const base = defaults();
-      return {
-        profile: Object.assign(base.profile, d.profile),
-        settings: Object.assign(base.settings, d.settings),
-        measurements: Array.isArray(d.measurements) ? d.measurements : [],
-        health: Garmin.normalize(d.health),
-      };
+      return normalizeDb(raw ? JSON.parse(raw) : {});
     } catch (e) {
       return defaults();
     }
   }
   let db = load();
+  // IMPORTANTE: a chave STORE_KEY e o applicationId do Android (com.minhabalanca.app)
+  // nunca devem mudar, mesmo com o app tendo outro nome: mudar qualquer um deles
+  // faz o app "esquecer" todos os dados salvos.
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); }
     catch (e) { toast('Não foi possível salvar os dados neste aparelho.'); }
+    scheduleBackup();
   }
+
+  // No app Android, cada alteração também vai (alguns segundos depois) para um
+  // arquivo em Documentos/MinhaSaude, que sobrevive até à desinstalação do app.
+  let backupTimer = null;
+  function scheduleBackup() {
+    if (!Native.isApp) return;
+    clearTimeout(backupTimer);
+    backupTimer = setTimeout(runBackup, 8000);
+  }
+  async function runBackup() {
+    clearTimeout(backupTimer);
+    backupTimer = null;
+    if (!db.measurements.length && !Object.keys(db.diary).length && !db.measures.length) return; // nada a guardar ainda
+    try {
+      db.settings.autoBackupAt = Date.now();
+      db.settings.autoBackupPath = await Native.autoBackup(JSON.stringify(db), Health.keyOf(new Date()));
+      db.settings.autoBackupError = '';
+    } catch (e) {
+      db.settings.autoBackupError = e && e.message ? e.message : String(e);
+    }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); } catch (e) { /* já avisado em save() */ }
+    renderBackupStatus();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && backupTimer) runBackup();
+  });
+
+  function renderBackupStatus() {
+    const el = document.getElementById('backupStatus');
+    if (!el) return;
+    const s = db.settings;
+    const when = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    if (Native.isApp) {
+      el.innerHTML = s.autoBackupError
+        ? `<span class="warn-t">O backup automático falhou: ${esc(s.autoBackupError)}</span> Use "Fazer backup" e salve no Google Drive.`
+        : s.autoBackupAt
+          ? `Backup automático ligado. O último foi em ${when(s.autoBackupAt)}, em <b>${esc(s.autoBackupPath || 'Documentos/MinhaSaude')}</b>. Essa pasta continua no celular mesmo se o app for desinstalado.`
+          : 'Backup automático ligado: depois de cada alteração, uma cópia vai para <b>Documentos/MinhaSaude</b> no celular.';
+    } else {
+      el.innerHTML = s.lastBackup
+        ? `Último backup feito em ${when(s.lastBackup)}.`
+        : 'Você ainda não fez nenhum backup nesta versão do app.';
+    }
+  }
+  save(); // grava já as migrações de formato (cintura e meta que ficavam no perfil)
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   const sorted = () => db.measurements.slice().sort((a, b) => a.ts - b.ts);
-  const profileForCalc = () => Object.assign({}, db.profile, { fatOffset: db.settings.fatOffset });
+  // Cintura válida numa data: a última medida até ela; se não houver, a primeira depois.
+  function waistAt(ts) {
+    const list = db.measures.filter((x) => Number(x.waist)).sort((a, b) => a.ts - b.ts);
+    if (!list.length) return null;
+    let w = null;
+    for (const x of list) if (x.ts <= ts + 12 * 3600000) w = x.waist;
+    return Number(w || list[0].waist);
+  }
+  const profileForCalc = (m) => Object.assign({}, db.profile, {
+    fatOffset: db.settings.fatOffset,
+    waist: waistAt(m ? m.ts : Date.now()) || '',
+  });
   const profileComplete = () => !!(db.profile.sex && db.profile.birth && Number(db.profile.height));
 
   /* =========================================================
@@ -57,7 +140,9 @@
 
   function goto(view) {
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
-    document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.goto === view));
+    document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', (b.dataset.views || b.dataset.goto).split(' ').includes(view)));
+    document.querySelectorAll('.subnav button').forEach((b) => b.classList.toggle('on', b.dataset.goto === view));
+    if (App.views[view]) App.views[view]();
     if (view === 'history') renderHistory();
     if (view === 'health') {
       renderHealth();
@@ -88,11 +173,11 @@
   }
 
   function analysisFor(m) {
-    const p = profileForCalc();
+    const p = profileForCalc(m);
     const r = Body.compute(p, m);
     if (!r.complete) return { r, a: null };
     const pm = pastFor(m, sorted());
-    const past = pm ? Body.compute(p, pm) : null;
+    const past = pm ? Body.compute(profileForCalc(pm), pm) : null;
     const days = pm ? Math.round((m.ts - pm.ts) / 86400000) : 0;
     return { r, a: Body.analyze(r, past, days) };
   }
@@ -108,8 +193,9 @@
     $('#healthStrip').innerHTML = strip;
     const last = list[list.length - 1];
     if (!last) {
-      ['#resultsTitle', '#scoreCard', '#analysisCard', '#metricsTitle', '#resultsNote'].forEach((s) => { $(s).hidden = true; });
+      ['#resultsTitle', '#scoreCard', '#levelCard', '#analysisCard', '#metricsTitle', '#resultsNote'].forEach((s) => { $(s).hidden = true; });
       $('#results').innerHTML = '';
+      App.refresh();
       return;
     }
     const { r, a } = analysisFor(last);
@@ -117,15 +203,18 @@
     $('#resultsTitle').hidden = false;
     $('#resultsTitle').textContent = 'Última medição · ' + new Date(last.ts).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
     $('#scoreCard').hidden = !a;
+    $('#levelCard').hidden = !a;
     $('#analysisCard').hidden = !a;
     if (a) {
       $('#scoreCard').innerHTML = Metrics.scoreHTML(r);
+      $('#levelCard').innerHTML = Metrics.levelHTML(r, Body.nextLevel(r), personalBest());
       $('#analysisCard').innerHTML = '<h2 class="card-title">Análise</h2>' + Metrics.analysisHTML(a);
     }
     $('#metricsTitle').hidden = false;
     $('#results').innerHTML = Metrics.cardsHTML(r);
     $('#resultsNote').hidden = false;
     $('#resultsNote').textContent = noteFor(r);
+    App.refresh();
     if (state === 'idle') {
       setWeight(last.weight, 'done');
       showDelta(last, list[list.length - 2]);
@@ -459,13 +548,13 @@
     const list = sorted().reverse();
     const out = [];
     let group = '';
-    const p = profileForCalc();
+    const best = personalBest();
     list.forEach((m, i) => {
       const d = new Date(m.ts);
       let g = d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
       g = g.charAt(0).toUpperCase() + g.slice(1);
       if (g !== group) { group = g; out.push(`<div class="list-group">${esc(g)}</div>`); }
-      const r = Body.compute(p, m);
+      const r = Body.compute(profileForCalc(m), m);
       const prev = list[i + 1];
       const diff = prev ? m.weight - prev.weight : 0;
       const dcls = Math.abs(diff) < 0.05 ? '' : diff < 0 ? 'down' : 'up';
@@ -473,7 +562,7 @@
       const meta = [
         d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' }) + ' · ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
         r.fat != null ? 'gordura ' + fmt(r.fat, 1) + '%' : null,
-        r.score ? 'nota ' + r.score.value : null,
+        r.score ? 'nota ' + r.score.value + (best && best.id === m.id ? ' (recorde)' : '') : null,
       ].filter(Boolean).join(' · ');
       out.push(`<button class="item" data-id="${esc(m.id)}"><span class="w">${fmt(m.weight, 2)} kg</span><span class="d ${dcls}">${dtxt}</span><span class="meta">${esc(meta)}</span></button>`);
     });
@@ -497,7 +586,7 @@
     }
     const W = Math.max(280, el.clientWidth || 320), H = 210;
     const padL = 38, padR = 10, padT = 12, padB = 26;
-    const goal = Number(db.profile.goal) || null;
+    const goal = Number(db.plan.targetWeight) || null;
     let lo = Math.min(...pts.map((p) => p.weight)), hi = Math.max(...pts.map((p) => p.weight));
     if (goal && goal > lo - 5 && goal < hi + 5) { lo = Math.min(lo, goal); hi = Math.max(hi, goal); }
     const span = Math.max(1, hi - lo);
@@ -537,7 +626,7 @@
     const { r, a } = analysisFor(m);
     detailResult = r;
     $('#detailBody').innerHTML =
-      (a ? `<div class="card score-card">${Metrics.scoreHTML(r)}</div><div class="card analysis-card">${Metrics.analysisHTML(a)}</div>` : '') +
+      (a ? `<div class="card score-card">${Metrics.scoreHTML(r)}</div><div class="card level-card">${Metrics.levelHTML(r, Body.nextLevel(r), null)}</div><div class="card analysis-card">${Metrics.analysisHTML(a)}</div>` : '') +
       `<div class="metrics">${Metrics.cardsHTML(r)}</div>`;
     $('#detailDialog').showModal();
   }
@@ -654,7 +743,7 @@
     const def = Object.assign({}, Health.SERIES[healthSeries]);
     const pts = Health.seriesPoints(db.health, sorted(), healthSeries, healthRange);
     if (def.goal) def.goalValue = def.goal(Object.values(db.health.days));
-    if (healthSeries === 'weight' && Number(db.profile.goal)) def.goalValue = Number(db.profile.goal);
+    if (healthSeries === 'weight' && Number(db.plan.targetWeight)) def.goalValue = Number(db.plan.targetWeight);
     el.innerHTML = Health.chartHTML(pts, def, el.clientWidth);
     $('#seriesInfo').textContent = def.info;
     if (pts.length) {
@@ -863,8 +952,6 @@
     pf.name.value = db.profile.name || '';
     pf.birth.value = db.profile.birth || '';
     pf.height.value = db.profile.height || '';
-    pf.goal.value = db.profile.goal || '';
-    pf.waist.value = db.profile.waist || '';
     pf.querySelectorAll('input[name="sex"]').forEach((r) => { r.checked = r.value === db.profile.sex; });
     const sf = $('#settingsForm');
     sf.fatOffset.value = db.settings.fatOffset || 0;
@@ -879,8 +966,8 @@
       sex: (f.querySelector('input[name="sex"]:checked') || {}).value || '',
       birth: f.birth.value,
       height: Number(f.height.value) || '',
-      goal: Number(String(f.goal.value).replace(',', '.')) || '',
-      waist: Number(String(f.waist.value).replace(',', '.')) || '',
+      goal: '',
+      waist: '',
     };
     save();
     renderLatest();
@@ -923,11 +1010,10 @@
   const today = () => Health.keyOf(new Date()); // data local (toISOString seria UTC)
 
   $('#btnCsv').addEventListener('click', () => {
-    const p = profileForCalc();
     const n = (v, d) => (v == null || !Number.isFinite(v) ? '' : v.toFixed(d).replace('.', ','));
     const rows = [['Data', 'Hora', 'Peso (kg)', 'Impedância (ohm)', 'Pontuação', 'Tipo corporal', 'IMC', 'Gordura (%)', 'Massa de gordura (kg)', 'Gordura visceral', 'Massa magra (kg)', 'Músculo esquelético (kg)', 'Massa muscular (kg)', 'Água (%)', 'Proteína (%)', 'Massa óssea (kg)', 'Metabolismo (kcal)', 'Idade metabólica'].join(';')];
     sorted().forEach((m) => {
-      const r = Body.compute(p, m);
+      const r = Body.compute(profileForCalc(m), m);
       const d = new Date(m.ts);
       rows.push([
         d.toLocaleDateString('pt-BR'), d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
@@ -940,7 +1026,10 @@
   });
 
   $('#btnBackup').addEventListener('click', () => {
-    download('backup-balanca-' + today() + '.json', JSON.stringify(db, null, 2), 'application/json');
+    db.settings.lastBackup = Date.now();
+    save();
+    download('backup-minha-saude-' + today() + '.json', JSON.stringify(db, null, 2), 'application/json');
+    renderBackupStatus();
   });
 
   $('#fileRestore').addEventListener('change', async (e) => {
@@ -950,14 +1039,9 @@
     try {
       const d = JSON.parse(await file.text());
       if (!Array.isArray(d.measurements)) throw new Error('formato');
-      if (!confirm(`Restaurar ${d.measurements.length} pesagens deste backup? Os dados atuais serão substituídos.`)) return;
-      const base = defaults();
-      db = {
-        profile: Object.assign(base.profile, d.profile),
-        settings: Object.assign(base.settings, d.settings),
-        measurements: d.measurements.filter((m) => m && Number.isFinite(m.ts) && Number.isFinite(m.weight)),
-        health: Garmin.normalize(d.health),
-      };
+      const nd = Object.keys(d.diary || {}).length;
+      if (!confirm(`Restaurar ${d.measurements.length} pesagens${nd ? ` e ${nd} dias de diário` : ''} deste backup? Os dados atuais serão substituídos.`)) return;
+      db = normalizeDb(d);
       save();
       fillForms();
       healthDay = null;
@@ -967,6 +1051,33 @@
     } catch (err) {
       toast('Arquivo de backup inválido.');
     }
+  });
+
+  // Melhor pontuação de todas as pesagens com bioimpedância (o recorde pessoal).
+  let bestCache = null;
+  function personalBest() {
+    const key = db.measurements.length + ':' + db.measures.length + ':' + (db.measurements[db.measurements.length - 1] || {}).ts + ':' + db.settings.fatOffset + JSON.stringify(db.profile);
+    if (bestCache && bestCache.key === key) return bestCache.best;
+    let best = null;
+    for (const m of db.measurements) {
+      if (!m.impedance) continue;
+      const r = Body.compute(profileForCalc(m), m);
+      if (r.score && (!best || r.score.value > best.value)) best = { id: m.id, ts: m.ts, value: r.score.value, label: r.score.label, fat: r.fat, weight: m.weight };
+    }
+    bestCache = { key, best };
+    return best;
+  }
+
+  /* =========================================================
+   * Ponte para os outros módulos de tela (js/today.js)
+   * ========================================================= */
+  Object.defineProperty(App, 'db', { get: () => db, configurable: true });
+  Object.assign(App, {
+    save, toast, goto, runBackup, sorted, profileForCalc, waistAt, personalBest, fmt, esc, $,
+    resultFor: (m) => Body.compute(profileForCalc(m), m),
+    analysisFor,
+    renderLatest: () => renderLatest(),
+    log: (s) => log(s),
   });
 
   /* =========================================================
@@ -983,6 +1094,8 @@
   fillForms();
   setButton();
   renderLatest();
+  renderBackupStatus();
+  App.ready();
   if (Native.isApp) {
     refreshHcState().then(() => { if (db.settings.hcLastSync) hcSync(false); });
     document.addEventListener('visibilitychange', () => {

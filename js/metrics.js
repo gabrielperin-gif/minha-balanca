@@ -182,10 +182,50 @@
         <div class="score-num">${s.value}<small>/100</small></div>
       </div>
       <div class="score-text">
+        <div class="muted small">Nível do físico ${s.tier + 1} de ${s.tiers}</div>
         <div class="score-label">${s.label}</div>
+        <div class="tier-dots">${Array.from({ length: s.tiers }, (_, i) => `<i class="${i <= s.tier ? 'on' : ''}"></i>`).join('')}</div>
         <div class="muted">Tipo corporal: <b>${esc(r.bodyType)}</b></div>
         ${r.hasImpedance ? '' : '<div class="muted small">Sem bioimpedância nesta pesagem</div>'}
       </div>`;
+  }
+
+  const f1 = (n) => fmt(n, 1);
+  // De onde vêm os pontos e o que falta para o próximo nível.
+  function levelHTML(r, nl, best) {
+    const s = r.score;
+    if (!s || !s.parts) return '';
+    const parts = s.parts.map((p) => {
+      const pct = Math.round(p.frac * 100);
+      const cls = p.frac >= 0.85 ? 'ok' : p.frac >= 0.55 ? 'warn' : 'bad';
+      return `<div class="part"><span>${esc(p.label)}</span><span class="part-bar"><i class="${cls}" style="width:${pct}%"></i></span><b>${fmt(p.pts, 0)}<small>/${fmt(p.max, 0)}</small></b></div>`;
+    }).join('');
+    let next = '';
+    if (nl && nl.top) next = '<p class="next-lvl ok">Você está no nível máximo. Agora é manter: proteína, treino de força e sono.</p>';
+    else if (nl) {
+      const opts = [];
+      if (nl.fatLoss != null) opts.push(`<li>Perder <b>${f1(nl.fatLoss)} kg de gordura</b>, mantendo os músculos (gordura de ${f1(r.fat)}% para ${f1(nl.fatAfter)}%)</li>`);
+      if (nl.leanGain != null) opts.push(`<li>ou ganhar <b>${f1(nl.leanGain)} kg de massa magra</b> com treino de força</li>`);
+      if (nl.both != null && (nl.fatLoss == null || nl.both < nl.fatLoss)) opts.push(`<li>ou as duas coisas: <b>−${f1(nl.both)} kg de gordura e +${f1(nl.both)} kg de músculo</b> (recomposição)</li>`);
+      const lever = nl.perFat >= nl.perLean
+        ? `Cada kg de gordura a menos vale ~${f1(nl.perFat)} ponto${nl.perFat >= 1.95 ? 's' : ''}; cada kg de músculo, ~${f1(nl.perLean)}.`
+        : `Cada kg de músculo a mais vale ~${f1(nl.perLean)} ponto${nl.perLean >= 1.95 ? 's' : ''}; cada kg de gordura a menos, ~${f1(nl.perFat)}.`;
+      next = `<h3>Para chegar a <span class="tag ok">${esc(nl.target)}</span> (${nl.at} pontos, faltam ${nl.missing})</h3>
+        ${opts.length ? `<ul class="next-list">${opts.join('')}</ul>` : ''}
+        <p class="muted small">${lever}</p>`;
+    }
+    const bestTxt = best
+      ? (best.value <= s.value
+        ? '<p class="best">🏆 Esta é a sua melhor pontuação até hoje.</p>'
+        : `<p class="best muted small">Seu recorde: <b>${best.value}</b> (${esc(best.label)}) em ${new Date(best.ts).toLocaleDateString('pt-BR')}, com ${f1(best.fat)}% de gordura.</p>`)
+      : '';
+    return `<h2 class="card-title">Seu nível</h2>
+      <p class="muted small">100 é físico de atleta. Ficar dentro das faixas saudáveis dá por volta de 65 a 75; daí para cima, cada ponto vem de menos gordura, mais músculo e cintura menor.</p>
+      <div class="parts">${parts}</div>
+      ${next}${bestTxt}
+      <details class="tiers"><summary class="muted small">Ver todos os níveis</summary>
+        <ul>${Body.TIERS.slice().reverse().map((t) => `<li class="${t.label === s.label ? 'on' : ''}">${t.min}+ · ${esc(t.label)}</li>`).join('')}</ul>
+      </details>`;
   }
 
   function analysisHTML(a) {
@@ -197,5 +237,5 @@
       <p class="muted small">Para comparar pesagens, pese-se sempre no mesmo horário, de preferência de manhã, em jejum, depois de ir ao banheiro e descalço. Esta análise é informativa e não substitui avaliação de um profissional de saúde.</p>`;
   }
 
-  global.Metrics = { METRICS, cardsHTML, infoHTML, scoreHTML, analysisHTML, label: (k) => BY_KEY[k] && BY_KEY[k].label };
+  global.Metrics = { METRICS, cardsHTML, infoHTML, scoreHTML, levelHTML, analysisHTML, label: (k) => BY_KEY[k] && BY_KEY[k].label };
 })(window);

@@ -80,5 +80,36 @@
     await Share.share({ title: name, dialogTitle: 'Salvar ou enviar ' + name, files: [r.uri] });
   }
 
-  global.Native = { isApp, ble, hc, saveFile, _hexToDataView: hexToDataView };
+  /*
+   * Backup automático em Documentos/MinhaSaude no armazenamento do celular.
+   * Essa pasta não é apagada quando o app é desinstalado: se algum dia os
+   * dados sumirem, é só usar Perfil → Restaurar backup e escolher o arquivo.
+   * Um arquivo por dia (o do dia é regravado); guarda os últimos 14.
+   */
+  const BK_DIR = 'MinhaSaude';
+  async function autoBackup(text, dateKey) {
+    const FS = plugin('Filesystem');
+    try {
+      const p = await FS.checkPermissions();
+      if (p && p.publicStorage && p.publicStorage !== 'granted') await FS.requestPermissions();
+    } catch (e) { /* Android 11+: não precisa */ }
+    let path = `${BK_DIR}/backup-${dateKey}.json`;
+    try {
+      await FS.writeFile({ path, data: text, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
+    } catch (e) {
+      // Arquivo do dia criado por uma instalação anterior do app (o Android não deixa regravar): usa outro nome.
+      path = `${BK_DIR}/backup-${dateKey}-${Date.now().toString(36)}.json`;
+      await FS.writeFile({ path, data: text, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
+    }
+    try {
+      const r = await FS.readdir({ path: BK_DIR, directory: 'DOCUMENTS' });
+      const names = (r.files || []).map((f) => (typeof f === 'string' ? f : f.name)).filter((n) => /^backup-\d{4}-\d{2}-\d{2}.*\.json$/.test(n)).sort();
+      for (const n of names.slice(0, Math.max(0, names.length - 14))) {
+        await FS.deleteFile({ path: `${BK_DIR}/${n}`, directory: 'DOCUMENTS' }).catch(() => {});
+      }
+    } catch (e) { /* limpeza é opcional */ }
+    return 'Documentos/' + path;
+  }
+
+  global.Native = { isApp, ble, hc, saveFile, autoBackup, _hexToDataView: hexToDataView };
 })(window);

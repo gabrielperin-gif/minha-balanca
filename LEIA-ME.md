@@ -1,6 +1,33 @@
-# Minha Balança
+# Minha Saúde
 
-App próprio, sem propaganda, para a balança de bioimpedância Wellmix (protocolo do app **OKOK International**), com os dados de saúde do relógio **Garmin** (passos, sono, FC, VFC, estresse, Body Battery e atividades).
+App próprio de saúde, sem propaganda, que junta:
+
+- a balança de bioimpedância Wellmix (protocolo do app **OKOK International**);
+- os dados do relógio **Garmin** (passos, sono, FC, VFC, estresse, Body Battery e atividades);
+- um **diário alimentar** com calorias, macros, vitaminas e minerais;
+- as **medidas** com fita métrica (cintura, quadril, pescoço, peito, braço e coxa), com histórico;
+- um **plano** com objetivo, meta de peso, metas diárias e projeção de quando você chega lá.
+
+(Começou como "Minha Balança". O nome mudou, mas os identificadores internos não, para os dados continuarem.)
+
+## Seus dados: onde ficam e como não perder
+
+- Tudo fica **no celular**, no armazenamento do app. Nada vai para servidor nenhum.
+- **Atualizar o app não apaga nada.** O APK novo instala por cima do antigo e mantém os dados, desde que seja assinado com a mesma chave (veja abaixo). O que apaga é **desinstalar** o app ou usar **Limpar dados** nas configurações do Android.
+- **Backup automático (app Android):** alguns segundos depois de cada alteração, o app grava uma cópia completa em **Documentos/MinhaSaude/backup-AAAA-MM-DD.json** (guarda os últimos 14 dias). Essa pasta **não é apagada** se o app for desinstalado. Para recuperar: Perfil → **Restaurar backup** → escolha o arquivo mais recente.
+- **Backup manual:** Perfil → **Fazer backup** abre o menu de compartilhar; salvar no Google Drive deixa uma cópia fora do celular.
+- **Versão de navegador:** os dados ficam só naquele navegador e não se misturam com os do app Android (são armazenamentos separados). Para passar de um para o outro, faça backup em um e restaure no outro. O app avisa quando faz mais de 2 semanas sem backup.
+
+**Por que dados já se perderam antes:** o Android só deixa um APK atualizar o app instalado se os dois tiverem a mesma assinatura digital. Um APK gerado em outro computador (ou em outra conta do Windows) sai com outra assinatura, o Android exige desinstalar o antigo, e desinstalar apaga os dados. Agora a assinatura é fixa: `scripts/build-apk.ps1` usa a chave `%USERPROFILE%\.minha-saudessinatura.keystore` (cópia da chave que assinou o APK instalado). **Guarde uma cópia desse arquivo no Google Drive.** Para gerar o APK em outro computador, copie-o para a mesma pasta lá antes de rodar `npm run apk`.
+
+Para quem mexer no código: a chave do armazenamento (`balanca:v1` em `js/app.js`) e o `applicationId` do Android (`com.minhabalanca.app`) **não podem mudar**, senão o app passa a procurar os dados em outro lugar. Mudanças de formato são feitas em `normalizeDb()`, que converte dados e backups antigos.
+
+## Diário, plano e nível do físico
+
+- **Diário:** escreva do jeito que fala, como `1 ovo, 100 g de arroz, 100 g de patinho, 2 colheres de feijão`, e o app entende quantidades, medidas caseiras (unidade, colher, concha, fatia, copo…) e o alimento. Os valores vêm da **TACO** (Tabela Brasileira de Composição de Alimentos, 4ª ed., NEPA/Unicamp), com 593 alimentos que funcionam sem internet. Produtos de marca podem ser buscados na **Open Food Facts** (precisa de internet; o produto fica salvo depois) ou cadastrados à mão pela tabela da embalagem. Cada refeição pode virar um **cardápio** do plano, para repetir com um toque.
+- **Plano:** objetivo (perder gordura, manter, ganhar massa), meta de peso (com sugestões pela sua massa magra), ritmo e proteína por kg. O gasto diário vem, nesta ordem: do **diário + balança** (o mais fiel, depois de 2 semanas de registros), da **média do Garmin** ou de uma **estimativa** pelo metabolismo basal. O déficit é limitado a 25% do gasto e nunca fica abaixo do metabolismo basal.
+- **Nível do físico:** a pontuação de 0 a 100 agora é contínua, e 100 é físico de atleta (estar só dentro das faixas saudáveis dá de 65 a 75). São 6 níveis (Precisa de atenção, Regular, Saudável, Em forma, Atlético, Elite) e o app mostra quantos kg de gordura a menos ou de músculo a mais faltam para o próximo, além do seu recorde.
+- **Medidas:** cada medição fica no histórico (antes a cintura era um campo só, sobrescrito). A pontuação de cada pesagem usa a cintura medida mais perto daquela data. Com cintura e pescoço (e quadril, para mulheres), o app calcula a gordura pela fita (método da Marinha dos EUA), uma segunda opinião sobre a balança.
 
 ## Como funciona
 
@@ -8,7 +35,7 @@ App próprio, sem propaganda, para a balança de bioimpedância Wellmix (protoco
 - A balança mede **peso** e **impedância**. O app calcula: IMC, gordura (% e kg), gordura visceral, músculo esquelético, massa muscular, massa magra, água, proteína, massa óssea, metabolismo basal, idade metabólica, relação cintura/altura (se a cintura for informada), peso ideal, tipo corporal, uma pontuação de 0 a 100 e uma análise em texto com a tendência dos últimos ~30 dias.
 - As equações são publicadas (Sun 2003, Janssen 2000, Gallagher 2000, Katch-McArdle, Ashwell 2012). Gordura visceral, osso, proteína e idade metabólica são aproximações. São **estimativas** e podem diferir do app original. Use a "Correção da gordura" no Perfil para alinhar, se quiser.
 - Gordura por segmento (braços, tronco, pernas) não é calculada: com eletrodos só nos pés, ela não pode ser medida.
-- Tudo fica salvo **só no celular**. Use "Fazer backup" de vez em quando (o backup inclui os dados do Garmin).
+- O backup inclui tudo: pesagens, Garmin, diário, medidas e plano.
 
 ## Dados do relógio Garmin (aba Saúde)
 
@@ -25,7 +52,7 @@ O mesmo app, empacotado como app de Android com o [Capacitor](https://capacitorj
 **Instalar no celular**
 
 1. No **Garmin Connect**: Configurações → Apps conectados → **Health Connect** → ative e libere todos os dados.
-2. Copie `dist/MinhaBalanca.apk` para o celular (Google Drive, cabo USB ou mandando para você mesmo) e abra. O Android pede para permitir instalar apps dessa origem; permita. Se o Play Protect avisar que o app é desconhecido, toque em "Instalar mesmo assim" (é o seu app, sem passar pela Play Store).
+2. Copie `dist/MinhaSaude.apk` para o celular (Google Drive, cabo USB ou mandando para você mesmo) e abra. O Android pede para permitir instalar apps dessa origem; permita. Se o Play Protect avisar que o app é desconhecido, toque em "Instalar mesmo assim" (é o seu app, sem passar pela Play Store).
 3. Abra o app → **Saúde** → **Conectar ao Health Connect** e libere tudo.
 4. Na primeira pesagem, permita **Dispositivos próximos** e **Localização** (o Android exige isso para achar a balança).
 
@@ -42,7 +69,7 @@ npm install
 npm run apk
 ```
 
-O APK sai em `dist/MinhaBalanca.apk`. O código web continua na raiz (é o que o GitHub Pages publica); `npm run sync` copia tudo para `www/` e para o projeto `android/`. O código nativo do Health Connect fica em `android/app/src/main/java/com/minhabalanca/app/HealthConnectPlugin.kt`.
+O APK sai em `dist/MinhaSaude.apk`. O código web continua na raiz (é o que o GitHub Pages publica); `npm run sync` copia tudo para `www/` e para o projeto `android/`. O código nativo do Health Connect fica em `android/app/src/main/java/com/minhabalanca/app/HealthConnectPlugin.kt`.
 
 > Nota técnica: `scripts/build-apk.ps1` aponta o `jdk.net.unixdomain.tmpdir` do Java para `C:\Users\Public\jt`. No Windows, o Java falha com "Unable to establish loopback connection" quando a pasta TEMP tem nome curto (como `GABRIE~1`), o que acontece com nomes de usuário com espaço.
 
@@ -86,7 +113,12 @@ Importar de novo nunca apaga nada: dias e atividades são juntados, e o dado mai
 | `android/` | Projeto Android (Capacitor), com o plugin do Health Connect |
 | `scripts/` | `build-web.mjs` (copia o app para `www/`) e `build-apk.ps1` (gera o APK) |
 | `tools/garmin_sync.py` | Script opcional que baixa os dados do Garmin Connect |
-| `js/app.js` | Lógica: pesagem, saúde, histórico, perfil, backup |
+| `js/foods-taco.js` | Tabela TACO (gerada por `tools/taco_to_js.py`) |
+| `js/foods.js` | Busca de alimentos, porções caseiras, nutrientes e recomendações diárias, Open Food Facts |
+| `js/plan.js` | Tendência do peso, gasto calórico, metas, projeção e gordura pela fita |
+| `js/today.js` | Telas Hoje, Diário, Medidas e Plano |
+| `js/app.js` | Lógica: pesagem, saúde, histórico, perfil, armazenamento e backup |
+| `tools/taco_to_js.py` | Converte os CSVs da TACO ([raulfdm/taco-api](https://github.com/raulfdm/taco-api), MIT) em `js/foods-taco.js` |
 | `sw.js` + `manifest.webmanifest` | Instalar na tela inicial e abrir sem internet |
 
 ## Para usar no celular pelo navegador (sem instalar o APK)
