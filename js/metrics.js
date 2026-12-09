@@ -186,7 +186,7 @@
         <div class="score-label">${s.label}</div>
         <div class="tier-dots">${Array.from({ length: s.tiers }, (_, i) => `<i class="${i <= s.tier ? 'on' : ''}"></i>`).join('')}</div>
         <div class="muted">Tipo corporal: <b>${esc(r.bodyType)}</b></div>
-        ${r.hasImpedance ? '' : '<div class="muted small">Sem bioimpedância nesta pesagem</div>'}
+        ${r.hasImpedance ? '' : r.fatFromApp ? '<div class="muted small">Gordura digitada do app da balança</div>' : '<div class="muted small">Sem bioimpedância nesta pesagem</div>'}
       </div>`;
   }
 

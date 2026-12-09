@@ -1,0 +1,132 @@
+/**
+ * Minha Saúde → Google Planilhas
+ *
+ * Como usar (uma vez só, de preferência num computador):
+ *  1. Crie uma planilha nova no Google Planilhas (sheets.new) com o nome "Minha Saúde".
+ *  2. Menu Extensões → Apps Script. Apague o que estiver lá, cole TODO este código e salve (ícone de disquete).
+ *  3. Botão "Implantar" → "Nova implantação" → engrenagem → "App da Web".
+ *       Executar como: Eu
+ *       Quem pode acessar: Qualquer pessoa
+ *     Toque em "Implantar" e autorize com a sua conta do Google. Se aparecer "o Google não verificou
+ *     este app", toque em "Avançado" → "Acessar (não seguro)": o app é este código, que é seu.
+ *  4. Copie o endereço do "App da Web" (termina em /exec) e cole no app: Perfil → Planilha do Google.
+ *
+ * Segurança: o primeiro celular que se conectar registra um código de acesso secreto aqui (ele
+ * aparece na aba "Sobre"). Depois disso, só quem tem esse código lê ou grava. Para trocar de
+ * celular, use o mesmo código no app novo. Para liberar um código novo, rode a função esquecerCodigo
+ * (menu Executar) neste editor.
+ *
+ * As abas são regravadas a cada sincronização: edições feitas nelas são substituídas. Para
+ * análises próprias, crie outras abas ou outra planilha que leia estas.
+ */
+
+var ABA_BACKUP = '_backup';
+var PEDACO = 40000; // caracteres por célula (o limite do Google é 50.000)
+
+function doPost(e) {
+  try {
+    var req = JSON.parse(e.postData.contents);
+    if (!codigoOk_(req.key)) return resposta_({ ok: false, erro: 'codigo' });
+    var lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var tabelas = req.tables || {};
+      Object.keys(tabelas).forEach(function (nome) { gravarAba_(ss, nome, tabelas[nome]); });
+      if (req.backup) gravarBackup_(ss, JSON.stringify(req.backup));
+      apagarAbaVazia_(ss);
+    } finally {
+      lock.releaseLock();
+    }
+    return resposta_({ ok: true, em: new Date().toISOString(), url: SpreadsheetApp.getActiveSpreadsheet().getUrl() });
+  } catch (err) {
+    return resposta_({ ok: false, erro: String(err) });
+  }
+}
+
+function doGet(e) {
+  try {
+    var p = (e && e.parameter) || {};
+    if (!codigoOk_(p.key)) return resposta_({ ok: false, erro: 'codigo' });
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (p.acao === 'backup') {
+      var texto = lerBackup_(ss);
+      return resposta_({ ok: true, backup: texto ? JSON.parse(texto) : null });
+    }
+    return resposta_({ ok: true, app: 'minha-saude', url: ss.getUrl() });
+  } catch (err) {
+    return resposta_({ ok: false, erro: String(err) });
+  }
+}
+
+function esquecerCodigo() {
+  PropertiesService.getScriptProperties().deleteProperty('CODIGO');
+}
+
+function codigoOk_(codigo) {
+  codigo = String(codigo || '');
+  if (codigo.length < 12) return false;
+  var props = PropertiesService.getScriptProperties();
+  var atual = props.getProperty('CODIGO');
+  if (!atual) {
+    props.setProperty('CODIGO', codigo);
+    return true;
+  }
+  return atual === codigo;
+}
+
+function gravarAba_(ss, nome, linhas) {
+  var aba = ss.getSheetByName(nome) || ss.insertSheet(nome);
+  aba.clearContents();
+  if (!linhas || !linhas.length) return;
+  var cols = 1;
+  linhas.forEach(function (l) { if (l.length > cols) cols = l.length; });
+  var dados = linhas.map(function (l) {
+    var r = l.slice();
+    while (r.length < cols) r.push('');
+    return r;
+  });
+  garantirTamanho_(aba, dados.length, cols);
+  aba.getRange(1, 1, dados.length, cols).setValues(dados);
+  aba.getRange(1, 1, 1, cols).setFontWeight('bold');
+  aba.setFrozenRows(1);
+}
+
+function gravarBackup_(ss, texto) {
+  var aba = ss.getSheetByName(ABA_BACKUP);
+  if (!aba) {
+    aba = ss.insertSheet(ABA_BACKUP);
+    aba.hideSheet();
+  }
+  aba.clearContents();
+  var partes = [];
+  for (var i = 0; i < texto.length; i += PEDACO) partes.push([texto.slice(i, i + PEDACO)]);
+  if (!partes.length) return;
+  garantirTamanho_(aba, partes.length, 1);
+  var faixa = aba.getRange(1, 1, partes.length, 1);
+  faixa.setNumberFormat('@'); // texto puro: o Google não tenta interpretar números ou fórmulas
+  faixa.setValues(partes);
+}
+
+function lerBackup_(ss) {
+  var aba = ss.getSheetByName(ABA_BACKUP);
+  if (!aba || aba.getLastRow() < 1) return '';
+  return aba.getRange(1, 1, aba.getLastRow(), 1).getValues().map(function (r) { return r[0]; }).join('');
+}
+
+function garantirTamanho_(aba, linhas, cols) {
+  if (aba.getMaxRows() < linhas) aba.insertRowsAfter(aba.getMaxRows(), linhas - aba.getMaxRows());
+  if (aba.getMaxColumns() < cols) aba.insertColumnsAfter(aba.getMaxColumns(), cols - aba.getMaxColumns());
+}
+
+// Remove a aba vazia que vem com toda planilha nova ("Página1" / "Sheet1").
+function apagarAbaVazia_(ss) {
+  ['Página1', 'Sheet1', 'Planilha1'].forEach(function (nome) {
+    var aba = ss.getSheetByName(nome);
+    if (aba && aba.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(aba);
+  });
+}
+
+function resposta_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}

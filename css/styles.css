@@ -464,3 +464,10 @@ dialog.tall[open] { display: flex; }
 #planForm details label { margin-top: 10px; }
 .measure-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 @media (max-width: 380px) { .measure-fields, .grid2 { grid-template-columns: 1fr; } .part { grid-template-columns: 96px 1fr 46px; } }
+
+/* Pesagem digitada (navegador sem Bluetooth) */
+.quick-weigh { text-align: left; margin-top: 6px; }
+.quick-weigh label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 8px; }
+.quick-weigh input { display: block; width: 100%; margin-top: 6px; }
+#sheetsBody .steps { padding-left: 20px; }
+#sheetsBody .steps li { margin: 6px 0; }

@@ -9,6 +9,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <!-- iPhone: abrir em tela cheia quando instalado pela "Tela de Início" -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Minha Saúde">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -68,6 +73,15 @@
         <div id="statusLine" class="status" role="status" aria-live="polite">Toque em <b>Pesar</b> e suba na balança descalço.</div>
         <div id="deltaLine" class="delta"></div>
         <button id="btnWeigh" class="btn primary big">Pesar</button>
+        <!-- Sem Bluetooth no navegador (iPhone): pesagem digitada -->
+        <form id="quickWeigh" class="quick-weigh" hidden>
+          <div class="row gap">
+            <label class="grow">Peso (kg) <input name="weight" type="text" inputmode="decimal" placeholder="Ex.: 82,4" required></label>
+            <label class="grow">Gordura (%) <input name="fat" type="text" inputmode="decimal" placeholder="Opcional"></label>
+          </div>
+          <p class="muted small">A gordura é opcional: se a balança tiver app próprio, copie o % de gordura de lá para o app calcular músculo, metabolismo e a pontuação com mais precisão.</p>
+          <button class="btn primary big" type="submit">Salvar pesagem</button>
+        </form>
       </div>
 
       <button id="healthStrip" class="card strip" data-goto="health" hidden></button>
@@ -241,6 +255,11 @@
         </div>
       </div>
 
+      <div class="card form" id="sheetsCard">
+        <h2 class="card-title">Planilha do Google</h2>
+        <div id="sheetsBody"></div>
+      </div>
+
       <details class="card about">
         <summary>Sobre os números</summary>
         <p>A balança mede só duas coisas: o <b>peso</b> e a <b>impedância</b>, que é a resistência do corpo a uma corrente elétrica fraquinha que entra por um pé e sai pelo outro. Gordura, músculo, água e os outros índices são <b>calculados</b> a partir desses dois valores e do seu sexo, idade e altura.</p>
@@ -398,6 +417,7 @@
   <script src="js/plan.js"></script>
   <script src="js/label.js"></script>
   <script src="js/today.js"></script>
+  <script src="js/sheets.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

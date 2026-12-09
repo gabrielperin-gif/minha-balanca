@@ -59,6 +59,7 @@
     try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); }
     catch (e) { toast('Não foi possível salvar os dados neste aparelho.'); }
     scheduleBackup();
+    if (App.onSave) App.onSave(); // planilha do Google (js/sheets.js)
   }
 
   // No app Android, cada alteração também vai (alguns segundos depois) para um
@@ -160,6 +161,7 @@
    * ========================================================= */
   function noteFor(r) {
     if (!r.complete) return 'Complete o perfil para ver os índices corporais.';
+    if (r.fatFromApp) return 'Peso e gordura digitados do app da balança; os demais índices são estimados a partir deles. Toque em um índice para ver como é calculado.';
     if (!r.hasImpedance) return 'A balança não enviou impedância nesta pesagem, então os índices foram estimados pelo IMC. Suba descalço e fique parado até o fim para medir a bioimpedância.';
     return 'Peso e impedância são medidos; os demais índices são estimativas calculadas com equações científicas publicadas. Toque em um índice para ver como é calculado.';
   }
@@ -1041,17 +1043,23 @@
       if (!Array.isArray(d.measurements)) throw new Error('formato');
       const nd = Object.keys(d.diary || {}).length;
       if (!confirm(`Restaurar ${d.measurements.length} pesagens${nd ? ` e ${nd} dias de diário` : ''} deste backup? Os dados atuais serão substituídos.`)) return;
-      db = normalizeDb(d);
-      save();
-      fillForms();
-      healthDay = null;
-      renderLatest();
-      renderHealth();
+      replaceDb(d);
       toast('Backup restaurado.');
     } catch (err) {
       toast('Arquivo de backup inválido.');
     }
   });
+
+  // Troca todos os dados pelos de um backup (arquivo ou planilha).
+  function replaceDb(d) {
+    db = normalizeDb(d);
+    save();
+    fillForms();
+    healthDay = null;
+    renderLatest();
+    renderHealth();
+    renderBackupStatus();
+  }
 
   // Melhor pontuação de todas as pesagens com bioimpedância (o recorde pessoal).
   let bestCache = null;
@@ -1060,7 +1068,7 @@
     if (bestCache && bestCache.key === key) return bestCache.best;
     let best = null;
     for (const m of db.measurements) {
-      if (!m.impedance) continue;
+      if (!m.impedance && !m.fatPct) continue;
       const r = Body.compute(profileForCalc(m), m);
       if (r.score && (!best || r.score.value > best.value)) best = { id: m.id, ts: m.ts, value: r.score.value, label: r.score.label, fat: r.fat, weight: m.weight };
     }
@@ -1073,7 +1081,7 @@
    * ========================================================= */
   Object.defineProperty(App, 'db', { get: () => db, configurable: true });
   Object.assign(App, {
-    save, toast, goto, runBackup, sorted, profileForCalc, waistAt, personalBest, fmt, esc, $,
+    save, toast, goto, runBackup, replaceDb, sorted, profileForCalc, waistAt, personalBest, fmt, esc, $,
     resultFor: (m) => Body.compute(profileForCalc(m), m),
     analysisFor,
     renderLatest: () => renderLatest(),
@@ -1091,11 +1099,40 @@
     $('#importTitle').textContent = 'Importar do Garmin Connect (opcional)';
     $('#importAppNote').hidden = false;
   }
+  // Navegador sem Bluetooth (iPhone, Firefox, Safari): a pesagem é digitada.
+  if (!Native.isApp && !navigator.bluetooth) {
+    $('#btnWeigh').hidden = true;
+    $('#quickWeigh').hidden = false;
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    setStatus(ios
+      ? 'O iPhone não deixa sites usarem o Bluetooth, então aqui a balança não conecta. Suba na balança e digite o peso.'
+      : 'Este navegador não tem Bluetooth para sites. Digite o peso (ou use o Chrome no Android para ler a balança).');
+  }
+  $('#quickWeigh').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const w = parseFloat(String(f.weight.value).replace(',', '.'));
+    const fat = parseFloat(String(f.fat.value).replace(',', '.'));
+    if (!(w >= 2 && w <= 250)) return toast('Informe um peso entre 2 e 250 kg.');
+    if (f.fat.value && !(fat >= 3 && fat <= 70)) return toast('A gordura precisa estar entre 3% e 70%.');
+    const list = sorted();
+    const m = { id: Date.now().toString(36), ts: Date.now(), weight: w, impedance: null, variant: 'manual' };
+    if (fat) m.fatPct = fat;
+    db.measurements.push(m);
+    save();
+    f.reset();
+    setWeight(w, 'done');
+    showDelta(m, list[list.length - 1]);
+    renderLatest();
+    toast('Pesagem salva.');
+  });
+
   fillForms();
   setButton();
   renderLatest();
   renderBackupStatus();
   App.ready();
+  App.sheetsReady();
   if (Native.isApp) {
     refreshHcState().then(() => { if (db.settings.hcLastSync) hcSync(false); });
     document.addEventListener('visibilitychange', () => {

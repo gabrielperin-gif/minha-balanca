@@ -109,6 +109,12 @@
       out.fat = clamp(((w - ffm) / w) * 100 + offset, 3, 70);
       ffm = w * (1 - out.fat / 100);
       out.skeletal = clamp(0.401 * hr + 3.825 * (male ? 1 : 0) - 0.071 * age + 5.102, 5, ffm * 0.7);
+    } else if (Number(m.fatPct) >= 3 && Number(m.fatPct) <= 70) {
+      // Sem Bluetooth (ex.: iPhone): % de gordura digitada do app da própria balança.
+      out.fatFromApp = true;
+      out.fat = Number(m.fatPct);
+      ffm = w * (1 - out.fat / 100);
+      out.skeletal = ffm * (male ? 0.53 : 0.5);
     } else {
       out.fat = clamp(1.2 * out.bmi + 0.23 * age - 10.8 * (male ? 1 : 0) - 5.4 + offset, 3, 70);
       ffm = w * (1 - out.fat / 100);
@@ -125,11 +131,12 @@
     out.protein = clamp(((ffm - tbw - out.bone * 1.2) / w) * 100, 5, 30);
 
     const mifflin = 10 * w + 6.25 * h - 5 * age + (male ? 5 : -161);
-    out.bmr = imp ? 370 + 21.6 * ffm : mifflin;
+    const fatKnown = !!(imp || out.fatFromApp);
+    out.bmr = fatKnown ? 370 + 21.6 * ffm : mifflin;
     // Idade metabólica: compara seu metabolismo (Katch-McArdle) com o de uma
     // pessoa de referência de mesmo sexo, idade e peso, com gordura no limite
     // saudável da faixa etária. Cada ~10 kcal de diferença ≈ 1 ano.
-    if (imp) {
+    if (fatKnown) {
       const refFat = fatBands(male, age)[1];
       const refBmr = 370 + 21.6 * w * (1 - refFat / 100);
       out.metabolicAge = Math.round(clamp(age + (refBmr - out.bmr) / 10, Math.max(12, age - 20), Math.min(90, age + 20)));
@@ -267,7 +274,7 @@
   function stateOf(r) {
     return {
       male: r.male, age: r.age, h: r.height, w: r.weight, fatMass: r.fatMass, ffm: r.leanMass,
-      skeletal: r.skeletal, waist: r.waist || null, hasImp: r.hasImpedance,
+      skeletal: r.skeletal, waist: r.waist || null, hasImp: r.hasImpedance || !!r.fatFromApp,
     };
   }
 
@@ -424,7 +431,8 @@
     }
 
     let summary = `Pontuação ${r.score.value}/100 (${r.score.label.toLowerCase()}). Tipo corporal: ${r.bodyType.toLowerCase()}.`;
-    if (!r.hasImpedance) summary += ' Esta pesagem não teve bioimpedância, então os índices foram estimados pelo IMC e são menos precisos.';
+    if (r.fatFromApp) summary += ' A gordura desta pesagem foi digitada do app da balança; músculo e água são estimados a partir dela.';
+    else if (!r.hasImpedance) summary += ' Esta pesagem não teve bioimpedância, então os índices foram estimados pelo IMC e são menos precisos.';
 
     return { summary, good, attention, trend };
   }

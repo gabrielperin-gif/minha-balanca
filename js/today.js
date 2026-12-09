@@ -59,7 +59,7 @@
     const d = db();
     const list = App.sorted();
     const last = list[list.length - 1] || null;
-    const lastImp = list.slice().reverse().find((m) => m.impedance) || null;
+    const lastImp = list.slice().reverse().find((m) => m.impedance || m.fatPct) || null;
     const r = last ? App.resultFor(last) : null;
     const rImp = lastImp ? (lastImp === last ? r : App.resultFor(lastImp)) : null;
     const trend = Plan.weightTrend(list);
@@ -1080,6 +1080,12 @@
     else if (v === 'diary') renderDiary();
     else if (v === 'measures') renderMeasures();
   }
+
+  // Para a planilha (js/sheets.js): metas atuais e totais de um dia.
+  App.planSummary = () => { const c = context(); return { tdee: c.tdee, targets: c.targets, weight: c.weight }; };
+  App.dayTotals = dayTotals;
+  App.qtyText = (e) => (!e.u || e.u === 'g' ? `${fmt(e.g)} g` : `${fmt(e.q, e.q % 1 ? 1 : 0)} ${e.u}`);
+  App.MEALS = MEALS;
 
   App.views.today = renderToday;
   App.views.diary = renderDiary;

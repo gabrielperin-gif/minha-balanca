@@ -123,6 +123,8 @@ Importar de novo nunca apaga nada: dias e atividades são juntados, e o dado mai
 | `js/foods-taco.js` | Tabela TACO (gerada por `tools/taco_to_js.py`) |
 | `js/foods.js` | Busca de alimentos, porções caseiras, nutrientes e recomendações diárias, Open Food Facts |
 | `js/label.js` | Lê a tabela nutricional fotografada (texto do ML Kit → valores por porção e por 100 g) |
+| `js/sheets.js` | Envio para a planilha do Google e restauração a partir dela |
+| `planilha.txt` | Código do Apps Script que vai dentro da planilha |
 | `js/plan.js` | Tendência do peso, gasto calórico, metas, projeção e gordura pela fita |
 | `js/today.js` | Telas Hoje, Diário, Medidas e Plano |
 | `js/app.js` | Lógica: pesagem, saúde, histórico, perfil, armazenamento e backup |
@@ -138,6 +140,39 @@ Importar de novo nunca apaga nada: dias e atividades são juntados, e o dado mai
 5. No menu do Chrome, use **Adicionar à tela inicial** para ter o ícone como um app.
 
 Se a balança não for reconhecida: Perfil → Diagnóstico Bluetooth → marque "Registrar sinais", suba na balança e tire um print da lista.
+
+## No iPhone
+
+O app funciona como site instalado: abra https://gabrielperin-gif.github.io/minha-balanca/ no **Safari** → botão Compartilhar → **Adicionar à Tela de Início**. Use sempre pelo ícone: o app instalado e a aba do Safari guardam dados separados.
+
+O que muda em relação ao Android:
+
+| | Android (APK) | iPhone (site) |
+|---|---|---|
+| Balança por Bluetooth | Sim | **Não**: a Apple não deixa sites usarem Bluetooth. Digite o peso; o % de gordura pode ser copiado do app da própria balança. |
+| Garmin automático (Health Connect) | Sim | Não. Dá para importar a exportação do Garmin (.zip) ou o arquivo do script. |
+| Câmera (código de barras e foto da tabela) | Sim | Não. Busque o alimento pelo nome, pelo número do código de barras ou cadastre à mão. |
+| Diário, plano, medidas, nível do físico, gráficos | Sim | Sim |
+| Backup automático em arquivo | Sim (Documentos/MinhaSaude) | Não. Use a planilha do Google. |
+| Planilha do Google | Sim | Sim |
+
+## Planilha do Google
+
+Em **Perfil → Planilha do Google**, o app passa a mandar tudo para uma planilha da própria pessoa, uns 20 segundos depois de cada alteração (e ao abrir o app, se algo ficou pendente). As abas são:
+
+- Pesagens
+- Medidas
+- Diário
+- Resumo por dia (comida, água, peso e relógio)
+- Atividades
+- Plano
+- Sobre
+
+Há também uma aba escondida com o backup completo. Com ela, conectar o app de outro celular à mesma planilha traz todos os dados de volta.
+
+O "servidor" é um Apps Script colado na própria planilha (`planilha.txt`, passo a passo no começo do arquivo e na tela do app). Nada passa por servidores de terceiros. Um código de acesso secreto, gerado pelo app e registrado na planilha na primeira conexão, impede que outra pessoa grave ou leia os dados só com o endereço. Cada pessoa usa a sua planilha.
+
+As abas são regravadas a cada envio: para análises próprias, use outras abas ou outra planilha.
 
 ## Testar no computador
 
