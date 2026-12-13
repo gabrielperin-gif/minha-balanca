@@ -111,10 +111,27 @@
    * Decodifica o Map<number, DataView> que o Web Bluetooth entrega em
    * event.manufacturerData.
    */
+  function bytesOf(v) {
+    if (!v) return null;
+    if (v instanceof Uint8Array) return v;
+    if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+    if (v instanceof ArrayBuffer) return new Uint8Array(v);
+    if (Array.isArray(v)) return Uint8Array.from(v);
+    if (typeof v === 'string') { // hexadecimal
+      const h = v.replace(/[^0-9a-f]/gi, '');
+      return Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));
+    }
+    return null;
+  }
+
   function parseManufacturerData(map) {
     if (!map) return null;
-    for (const [key, dv] of map) {
-      const b = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+    // Map (padrão) ou objeto simples { id: dados } (alguns navegadores do iPhone).
+    const entries = typeof map.entries === 'function' && !(map instanceof Array) ? map.entries() : Object.entries(map);
+    for (const [k, dv] of entries) {
+      const key = Number(k);
+      const b = bytesOf(dv);
+      if (!b) continue;
       const r = parseBlock(key, b);
       if (r) return r;
     }
@@ -149,6 +166,7 @@
     MANUFACTURER_IDS,
     parseBlock,
     parseManufacturerData,
+    bytesOf,
     looksLikeScaleName,
     buildV20Frame,
     hex,

@@ -535,13 +535,14 @@
     $('#foodSearchPane').hidden = p !== 'search';
     $('#foodAmountPane').hidden = p !== 'amount';
     $('#foodCustomPane').hidden = p !== 'custom';
+    $('#foodAiPane').hidden = p !== 'ai';
   }
 
   function foodLine(f, extra) {
     const n = f.n || {};
     const p0 = (f.portions || [])[0];
     const per = p0 ? `${p0.label} (${fmt(p0.g)} g) = ${fmt(((n.kcal || 0) * p0.g) / 100)} kcal` : `100 g = ${fmt(n.kcal || 0)} kcal`;
-    const tag = f.src === 'user' ? '<span class="tag ok">seu</span> ' : f.src === 'off' ? '<span class="tag warn">produto</span> ' : '';
+    const tag = f.ai ? '<span class="tag warn">IA</span> ' : f.src === 'user' ? '<span class="tag ok">seu</span> ' : f.src === 'off' ? '<span class="tag warn">produto</span> ' : '';
     return `<button class="food-pick" data-food="${esc(f.id)}"${extra || ''}><span class="fname">${tag}${esc(f.name)}${f.brand ? ` <span class="muted">· ${esc(f.brand)}</span>` : ''}</span><span class="muted small">${esc(per)} · P ${fmt(n.p || 0, 1)} · C ${fmt(n.c || 0, 1)} · G ${fmt(n.f || 0, 1)} (por 100 g)</span></button>`;
   }
 
@@ -659,7 +660,7 @@
     $('#amtQty').value = String(qty).replace('.', ',');
     $('#amtMeal').innerHTML = MEALS.map((m) => `<option value="${m.k}">${m.label}</option>`).join('');
     $('#amtMeal').value = (entry && entry.m) || fs.meal;
-    $('#amtName').innerHTML = `<b>${esc(food.name)}</b>${food.brand ? ` <span class="muted">· ${esc(food.brand)}</span>` : ''}<div class="muted small">${food.src === 'taco' ? 'Tabela TACO (Unicamp)' + (food.cat ? ' · ' + esc(food.cat) : '') : food.src === 'off' ? 'Open Food Facts' : 'Criado por você'}</div>`;
+    $('#amtName').innerHTML = `<b>${esc(food.name)}</b>${food.brand ? ` <span class="muted">· ${esc(food.brand)}</span>` : ''}<div class="muted small">${food.src === 'taco' ? 'Tabela TACO (Unicamp)' + (food.cat ? ' · ' + esc(food.cat) : '') : food.src === 'off' ? 'Open Food Facts' : food.ai ? 'Estimado por IA' : 'Criado por você'}</div>`;
     const editing = !!fs.entry && fs.quickIndex == null;
     $('#amtSave').textContent = fs.quickIndex != null ? 'Atualizar item' : editing ? 'Salvar' : 'Adicionar';
     $('#amtDelete').hidden = !editing;
@@ -842,6 +843,26 @@
     syncFoods();
     openAmount(Foods.get(food.id), null);
   });
+
+  // Refeições estimadas pela IA (js/ai-ui.js): cada prato vira um alimento seu,
+  // para repetir depois pela busca sem precisar da internet.
+  App.food = {
+    meal: () => fs.meal,
+    showPane,
+    addEstimated(meal, dishes) {
+      const custom = db().foods.custom;
+      const entries = dishes.map((d) => {
+        const same = custom.find((x) => x.ai && x.name === d.name && JSON.stringify(x.n) === JSON.stringify(d.n) && x.portions[0] && x.portions[0].g === d.g);
+        const food = same || { id: 'u' + uid(), name: d.name, src: 'user', ai: true, n: d.n, portions: [{ label: 'porção', g: d.g }] };
+        if (!same) custom.push(food);
+        return { m: meal, f: food.id, g: d.g, q: 1, u: 'porção' };
+      });
+      addEntries(fs.day, entries);
+      $('#foodDialog').close();
+      refresh();
+      App.toast(`Adicionado em ${MEAL_BY[meal].label.toLowerCase()}. Para repetir, é só buscar pelo nome.`);
+    },
+  };
 
   $('#foodClose').addEventListener('click', () => $('#foodDialog').close());
   $('#foodDialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });

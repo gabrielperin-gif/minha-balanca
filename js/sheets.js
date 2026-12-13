@@ -59,7 +59,7 @@
         const n = f ? Foods.scale(f, e.g) : {};
         tables['Diário'].push([k, mealName[e.m] || e.m, f ? f.name : '(alimento apagado)', (f && f.brand) || '', App.qtyText(e), r(e.g),
           r(n.kcal, 0), r(n.p), r(n.c), r(n.f), r(n.fib), r(n.sat), r(n.na, 0),
-          f ? (f.src === 'taco' ? 'TACO' : f.src === 'off' ? 'Open Food Facts' : 'criado por você') : '']);
+          f ? (f.src === 'taco' ? 'TACO' : f.src === 'off' ? 'Open Food Facts' : f.ai ? 'estimado por IA' : 'criado por você') : '']);
       }
     }
 

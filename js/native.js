@@ -116,7 +116,9 @@
     barcode: () => plugin('Scanner').barcode().then((r) => r.code),
     label: () => plugin('Scanner').label(),
   };
+  // Microfone: abre a tela de voz do Google e devolve o texto falado.
+  const voice = { listen: (prompt) => plugin('Voice').listen({ prompt }).then((r) => r.text) };
   const isCancel = (e) => /cancel/i.test(String((e && (e.code || e.message)) || e));
 
-  global.Native = { isApp, ble, hc, saveFile, autoBackup, scan, isCancel, _hexToDataView: hexToDataView };
+  global.Native = { isApp, ble, hc, saveFile, autoBackup, scan, voice, isCancel, _hexToDataView: hexToDataView };
 })(window);

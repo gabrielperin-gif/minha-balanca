@@ -261,7 +261,11 @@
 
   function showBtHelp(reason) {
     $('#btHelp').hidden = false;
-    $('#btHelpReason').textContent = reason;
+    $('#btHelpReason').innerHTML = reason;
+    // No iPhone as instruções do chrome://flags não se aplicam.
+    $('#btHelpTitle').textContent = IS_IOS ? 'Bluetooth no iPhone' : 'Falta liberar o Bluetooth no Chrome';
+    $('#btHelpChrome').hidden = IS_IOS;
+    $('#btHelpChromeNote').hidden = IS_IOS;
   }
 
   async function startWeigh() {
@@ -287,12 +291,20 @@
       return;
     }
     if (!navigator.bluetooth) {
-      showBtHelp('Este navegador não tem Bluetooth web. Use o Google Chrome no Android.');
+      showBtHelp(IS_IOS
+        ? 'O Safari e o Chrome do iPhone não têm Bluetooth para sites. Abra o app pelo navegador <b>Bluefy</b> (App Store).'
+        : 'Este navegador não tem Bluetooth web. Use o Google Chrome no Android.');
       return;
     }
     recent = []; best = null;
     const method = db.settings.btMethod;
     const errors = [];
+
+    // Bluefy (iPhone): escuta os anúncios de todos os aparelhos, sem seletor.
+    if (typeof navigator.bluetooth.watchAdvertisements === 'function') {
+      try { await startGlobalWatch(); return began('scan'); }
+      catch (e) { errors.push(e); if (isUserCancel(e)) return; }
+    }
 
     if (method === 'auto' || method === 'scan') {
       try { await startLEScan(); return began('scan'); }
@@ -304,7 +316,23 @@
     }
     stopWeigh(true);
     log('Falha ao iniciar: ' + errors.map((e) => e && (e.message || e)).join(' | '));
-    showBtHelp('O Chrome não liberou a leitura dos sinais da balança (' + (errors[errors.length - 1]?.message || 'recurso desligado') + ').');
+    if (IS_IOS) {
+      showBtHelp('O Bluefy não liberou a leitura dos sinais da balança (' + esc(errors[errors.length - 1]?.message || 'recurso desligado') + '). Nos ajustes do Bluefy, ligue <b>Enable BLE Advertisements</b>, feche o Bluefy por completo e abra de novo.');
+      return;
+    }
+    showBtHelp('O Chrome não liberou a leitura dos sinais da balança (' + esc(errors[errors.length - 1]?.message || 'recurso desligado') + ').');
+  }
+
+  let globalWatch = false;
+  async function startGlobalWatch() {
+    navigator.bluetooth.addEventListener('advertisementreceived', onAdvertisement);
+    try {
+      await navigator.bluetooth.watchAdvertisements();
+      globalWatch = true;
+    } catch (e) {
+      navigator.bluetooth.removeEventListener('advertisementreceived', onAdvertisement);
+      throw e;
+    }
   }
 
   function isUserCancel(e) {
@@ -361,7 +389,9 @@
     scanTimeout = setTimeout(() => {
       if (state === 'scanning') {
         stopWeigh(true);
-        setStatus('A balança não foi encontrada. Suba nela para acordá-la e toque em <b>Pesar</b> de novo. Se persistir, veja o <b>Diagnóstico</b> no Perfil.');
+        setStatus('A balança não foi encontrada. Suba nela para acordá-la e toque em <b>Pesar</b> de novo. ' + (IS_IOS
+          ? 'No Bluefy, confira se <b>Enable BLE Advertisements</b> está ligado nos ajustes dele (depois de ligar, feche e abra o Bluefy).'
+          : 'Se persistir, veja o <b>Diagnóstico</b> no Perfil.'));
       }
     }, 60000);
   }
@@ -371,6 +401,10 @@
     clearTimeout(scanTimeout);
     if (leScan) { try { leScan.stop(); } catch (e) {} leScan = null; }
     if (navigator.bluetooth) navigator.bluetooth.removeEventListener('advertisementreceived', onAdvertisement);
+    if (globalWatch) {
+      globalWatch = false;
+      try { if (typeof navigator.bluetooth.unwatchAdvertisements === 'function') navigator.bluetooth.unwatchAdvertisements(); } catch (e) {}
+    }
     if (watchAbort) { watchAbort.abort(); watchAbort = null; }
     if (watchedDevice) { watchedDevice.removeEventListener('advertisementreceived', onAdvertisement); watchedDevice = null; }
     if (Native.isApp) Native.ble.stop();
@@ -490,8 +524,11 @@
     const name = (ev.device && ev.device.name) || ev.name || '(sem nome)';
     const parts = [];
     if (ev.manufacturerData) {
-      for (const [k, dv] of ev.manufacturerData) {
-        parts.push('0x' + k.toString(16).padStart(4, '0') + ': ' + OKOK.hex(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)));
+      const md = ev.manufacturerData;
+      const entries = typeof md.entries === 'function' && !Array.isArray(md) ? [...md.entries()] : Object.entries(md);
+      for (const [k, dv] of entries) {
+        const b = OKOK.bytesOf(dv);
+        if (b) parts.push('0x' + Number(k).toString(16).padStart(4, '0') + ': ' + OKOK.hex(b));
       }
     }
     if (!parts.length && !OKOK.looksLikeScaleName(name)) return; // ignora ruído
@@ -1091,6 +1128,7 @@
   /* =========================================================
    * Início
    * ========================================================= */
+  var IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (Native.isApp) {
     // No app o Bluetooth é nativo: essas opções do Chrome não se aplicam.
     $('#settingsForm select[name="btMethod"]').closest('label').hidden = true;
@@ -1099,14 +1137,20 @@
     $('#importTitle').textContent = 'Importar do Garmin Connect (opcional)';
     $('#importAppNote').hidden = false;
   }
-  // Navegador sem Bluetooth (iPhone, Firefox, Safari): a pesagem é digitada.
+  // Navegador sem Bluetooth (Safari/Chrome do iPhone, Firefox): a pesagem é digitada.
   if (!Native.isApp && !navigator.bluetooth) {
     $('#btnWeigh').hidden = true;
     $('#quickWeigh').hidden = false;
-    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    setStatus(ios
-      ? 'O iPhone não deixa sites usarem o Bluetooth, então aqui a balança não conecta. Suba na balança e digite o peso.'
+    setStatus(IS_IOS
+      ? 'Para ler a balança (com bioimpedância) no iPhone, abra o app pelo navegador <b>Bluefy</b>: veja o passo a passo em Perfil → Instalar no iPhone. Aqui no Safari/Chrome, digite o peso.'
       : 'Este navegador não tem Bluetooth para sites. Digite o peso (ou use o Chrome no Android para ler a balança).');
+  }
+  if (IS_IOS) {
+    // As opções de modo de leitura são do Chrome do Android.
+    $('#settingsForm select[name="btMethod"]').closest('label').hidden = true;
+    $('#btnForget').hidden = true;
+    $('#iosCard').hidden = false;
+    if (navigator.bluetooth) $('#iosBluefyOk').hidden = false;
   }
   $('#quickWeigh').addEventListener('submit', (e) => {
     e.preventDefault();

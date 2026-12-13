@@ -88,5 +88,9 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Tela de voz do Google (microfone do diário) -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 </manifest>

@@ -53,9 +53,9 @@
       </div>
 
       <div id="btHelp" class="card notice warn" hidden>
-        <strong>Falta liberar o Bluetooth no Chrome</strong>
+        <strong id="btHelpTitle">Falta liberar o Bluetooth no Chrome</strong>
         <p id="btHelpReason"></p>
-        <ol>
+        <ol id="btHelpChrome">
           <li>Abra este app no <b>Chrome do Android</b>.</li>
           <li>Na barra de endereço, digite <code>chrome://flags</code>.</li>
           <li>Busque <b>Experimental Web Platform features</b> e mude para <b>Enabled</b>.</li>
@@ -63,7 +63,7 @@
           <li>Toque em <b>Relaunch</b> para reiniciar o Chrome.</li>
           <li>Deixe o <b>Bluetooth</b> e a <b>Localização</b> do celular ligados.</li>
         </ol>
-        <p class="muted">Isso é necessário porque a balança só "anuncia" o peso pelo ar, sem conexão, e o Chrome ainda trata a leitura desses anúncios como recurso experimental.</p>
+        <p class="muted" id="btHelpChromeNote">Isso é necessário porque a balança só "anuncia" o peso pelo ar, sem conexão, e o Chrome ainda trata a leitura desses anúncios como recurso experimental.</p>
       </div>
 
       <div class="scale-display card">
@@ -255,6 +255,24 @@
         </div>
       </div>
 
+      <div class="card" id="iosCard" hidden>
+        <h2 class="card-title">Instalar no iPhone</h2>
+        <p id="iosBluefyOk" class="small" hidden><span class="tag ok">Bluefy</span> Você está no Bluefy: a balança é lida pelo Bluetooth. Se não encontrar, confira o passo 2.</p>
+        <p class="small">O Safari e o Chrome do iPhone não deixam sites usarem Bluetooth. Para ler a balança com bioimpedância, use o navegador <b>Bluefy</b>:</p>
+        <ol class="steps small">
+          <li>Instale o <b>Bluefy – Web BLE Browser</b> pela App Store.</li>
+          <li>No Bluefy, abra os ajustes (ícone de engrenagem) e ligue <b>Enable BLE Advertisements</b>. Depois feche o Bluefy por completo (deslize para cima na troca de apps) e abra de novo.</li>
+          <li>No Bluefy, abra <b>gabrielperin-gif.github.io/minha-balanca</b> e salve nos favoritos. Permita o Bluetooth quando ele pedir.</li>
+          <li>Use sempre por ali: os dados do Bluefy ficam separados dos do Safari. Para ter cópia, conecte a <b>Planilha do Google</b> abaixo.</li>
+        </ol>
+        <p class="muted small">Só para ver o diário e os gráficos, também dá para pôr um ícone na tela de início pelo Safari: botão Compartilhar (quadrado com seta) → <b>Adicionar à Tela de Início</b>. Nesse modo a balança não conecta e os dados são outros, separados do Bluefy.</p>
+      </div>
+
+      <div class="card form" id="aiCard">
+        <h2 class="card-title">IA para calcular refeições</h2>
+        <div id="aiKeyBody"></div>
+      </div>
+
       <div class="card form" id="sheetsCard">
         <h2 class="card-title">Planilha do Google</h2>
         <div id="sheetsBody"></div>
@@ -316,12 +334,31 @@
     </div>
     <div id="foodSearchPane">
       <input id="foodQuery" type="search" placeholder="Ex.: 1 ovo, 100 g de arroz, 100 g de patinho" autocomplete="off" enterkeyhint="search">
+      <button class="btn secondary" id="foodAi" type="button">🎤 Falar o que comi (IA)</button>
       <div id="foodResults" class="food-results"></div>
       <div class="row gap wrap food-actions">
         <button class="btn secondary small app-only" id="foodBarcode" type="button" hidden>📷 Código de barras</button>
         <button class="btn secondary small app-only" id="foodLabel" type="button" hidden>📷 Foto da tabela</button>
         <button class="btn ghost small" id="foodOnline" type="button">Buscar produto de marca (internet)</button>
         <button class="btn ghost small" id="foodCustomBtn" type="button">Criar alimento</button>
+      </div>
+    </div>
+    <div id="foodAiPane" class="form" hidden>
+      <div id="aiSetup" hidden></div>
+      <div id="aiWork">
+        <label>O que você comeu? <textarea id="aiText" rows="3" placeholder="Ex.: um x-salada artesanal de 200 gramas, com bastante maionese"></textarea></label>
+        <p class="muted small" id="aiTip" hidden>Para falar, toque aqui em cima e use o microfone do teclado.</p>
+        <div class="row gap wrap">
+          <button class="btn secondary" id="aiMic" type="button">🎤 Falar</button>
+          <button class="btn primary" id="aiCalc" type="button">Calcular</button>
+          <button class="btn ghost" id="aiBack" type="button">Voltar</button>
+        </div>
+        <p id="aiStatus" class="small muted" role="status" hidden></p>
+        <div id="aiResult"></div>
+        <div id="aiFoot" hidden>
+          <label>Refeição <select id="aiMeal"></select></label>
+          <button class="btn primary big" id="aiOk" type="button">OK, adicionar</button>
+        </div>
       </div>
     </div>
     <div id="foodAmountPane" class="form" hidden>
@@ -417,6 +454,8 @@
   <script src="js/plan.js"></script>
   <script src="js/label.js"></script>
   <script src="js/today.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/ai-ui.js"></script>
   <script src="js/sheets.js"></script>
   <script src="js/app.js"></script>
 </body>

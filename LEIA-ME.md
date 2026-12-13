@@ -12,7 +12,7 @@ App próprio de saúde, sem propaganda, que junta:
 
 ## Seus dados: onde ficam e como não perder
 
-- Tudo fica **no celular**, no armazenamento do app. Nada vai para servidor nenhum.
+- Tudo fica **no celular**, no armazenamento do app. Nada vai para servidor nenhum, a não ser o que você ligar: a planilha do Google e a IA do diário (que recebe só a descrição da refeição).
 - **Atualizar o app não apaga nada.** O APK novo instala por cima do antigo e mantém os dados, desde que seja assinado com a mesma chave (veja abaixo). O que apaga é **desinstalar** o app ou usar **Limpar dados** nas configurações do Android.
 - **Backup automático (app Android):** alguns segundos depois de cada alteração, o app grava uma cópia completa em **Documentos/MinhaSaude/backup-AAAA-MM-DD.json** (guarda os últimos 14 dias). Essa pasta **não é apagada** se o app for desinstalado. Para recuperar: Perfil → **Restaurar backup** → escolha o arquivo mais recente.
 - **Backup manual:** Perfil → **Fazer backup** abre o menu de compartilhar; salvar no Google Drive deixa uma cópia fora do celular.
@@ -32,6 +32,11 @@ Para quem mexer no código: a chave do armazenamento (`balanca:v1` em `js/app.js
   A leitura entende o modelo novo da Anvisa (colunas "100 g | porção | %VD") e o antigo ("Quantidade por porção"), e avisa quando as calorias não batem com os macros. Você sempre confere antes de salvar. Se o código de barras não estiver na Open Food Facts, o app pede a foto da tabela e guarda o código: da próxima vez, ler o código já traz o alimento.
 
   Tudo roda no celular com o ML Kit do Google Play Services. Não precisa de permissão de câmera, e a foto não sai do aparelho. Na primeira vez, o Play Services pode levar um minuto para baixar o leitor. O código nativo está em `android/app/src/main/java/com/minhabalanca/app/ScannerPlugin.kt` e a leitura da tabela em `js/label.js`.
+- **Falar o que comi (IA):** em Diário → Adicionar → **🎤 Falar o que comi**, diga algo como "comi um x-salada artesanal de 200 gramas, com bastante maionese". O **Gemini**, a IA do Google, separa o prato em partes e estima gramas, calorias, proteína, carboidrato, gordura, fibras, gordura saturada e sódio. Você confere, muda as gramas se precisar (0 tira o item) e toca em **OK**. O prato fica salvo com a etiqueta "IA" e depois aparece na busca, sem precisar de internet.
+  - **Chave (uma vez só):** crie uma grátis em [aistudio.google.com/api-keys](https://aistudio.google.com/api-keys) e cole em Perfil → **IA para calcular refeições**. O plano grátis tem limite de uso, que o Google mostra no AI Studio, e não inclui pesquisa na internet.
+  - **Privacidade:** o Google recebe só a descrição da refeição. No plano grátis, pode usar esse texto para melhorar os produtos dele. A chave fica numa entrada separada do armazenamento (`minhasaude:geminiKey`), fora do arquivo de backup do app e da planilha (o backup da conta Google feito pelo próprio Android pode incluí-la, como todo o armazenamento do app). Ao trocar de celular, cole a chave de novo. **Nunca coloque uma chave no código:** o repositório é público.
+  - **Voz:** no Android, abre a tela de voz do Google (o app não pede permissão de microfone). No navegador, usa o reconhecimento de voz dele, quando existe; senão, use o microfone do teclado.
+  - É uma **estimativa**: em prato caseiro, o que mais erra é a quantidade de molho, óleo e queijo. Código em `js/ai.js` (consulta), `js/ai-ui.js` (tela) e `VoicePlugin.kt` (microfone).
 - **Plano:** objetivo (perder gordura, manter, ganhar massa), meta de peso (com sugestões pela sua massa magra), ritmo e proteína por kg. O gasto diário vem, nesta ordem: do **diário + balança** (o mais fiel, depois de 2 semanas de registros), da **média do Garmin** ou de uma **estimativa** pelo metabolismo basal. O déficit é limitado a 25% do gasto e nunca fica abaixo do metabolismo basal.
 - **Nível do físico:** a pontuação de 0 a 100 agora é contínua, e 100 é físico de atleta (estar só dentro das faixas saudáveis dá de 65 a 75). São 6 níveis (Precisa de atenção, Regular, Saudável, Em forma, Atlético, Elite) e o app mostra quantos kg de gordura a menos ou de músculo a mais faltam para o próximo, além do seu recorde.
 - **Medidas:** cada medição fica no histórico (antes a cintura era um campo só, sobrescrito). A pontuação de cada pesagem usa a cintura medida mais perto daquela data. Com cintura e pescoço (e quadril, para mulheres), o app calcula a gordura pela fita (método da Marinha dos EUA), uma segunda opinião sobre a balança.
@@ -127,6 +132,8 @@ Importar de novo nunca apaga nada: dias e atividades são juntados, e o dado mai
 | `planilha.txt` | Código do Apps Script que vai dentro da planilha |
 | `js/plan.js` | Tendência do peso, gasto calórico, metas, projeção e gordura pela fita |
 | `js/today.js` | Telas Hoje, Diário, Medidas e Plano |
+| `js/ai.js` | Consulta ao Gemini: descrição da refeição → partes, gramas e nutrientes |
+| `js/ai-ui.js` | Tela "Falar o que comi" (microfone, conferência e OK) e o quadro da chave no Perfil |
 | `js/app.js` | Lógica: pesagem, saúde, histórico, perfil, armazenamento e backup |
 | `tools/taco_to_js.py` | Converte os CSVs da TACO ([raulfdm/taco-api](https://github.com/raulfdm/taco-api), MIT) em `js/foods-taco.js` |
 | `sw.js` + `manifest.webmanifest` | Instalar na tela inicial e abrir sem internet |
@@ -143,14 +150,23 @@ Se a balança não for reconhecida: Perfil → Diagnóstico Bluetooth → marque
 
 ## No iPhone
 
-O app funciona como site instalado: abra https://gabrielperin-gif.github.io/minha-balanca/ no **Safari** → botão Compartilhar → **Adicionar à Tela de Início**. Use sempre pelo ícone: o app instalado e a aba do Safari guardam dados separados.
+O Safari e o Chrome do iPhone não deixam sites usarem Bluetooth. Para ler a balança (com bioimpedância), use o navegador **Bluefy – Web BLE Browser** (App Store):
+
+1. Nos ajustes do Bluefy, ligue **Enable BLE Advertisements**, feche o Bluefy por completo e abra de novo.
+2. No Bluefy, abra https://gabrielperin-gif.github.io/minha-balanca/ e salve nos favoritos.
+3. Toque em **Pesar** e suba na balança; permita o Bluetooth quando ele pedir.
+
+Use sempre pelo Bluefy: cada navegador guarda os dados separados. Para ter cópia e poder trocar de celular, conecte a planilha do Google (abaixo).
+
+No Safari (ou no Chrome, pelo botão Compartilhar) dá para **Adicionar à Tela de Início**, mas nesse modo a balança não conecta: a pesagem é digitada.
 
 O que muda em relação ao Android:
 
 | | Android (APK) | iPhone (site) |
 |---|---|---|
-| Balança por Bluetooth | Sim | **Não**: a Apple não deixa sites usarem Bluetooth. Digite o peso; o % de gordura pode ser copiado do app da própria balança. |
+| Balança por Bluetooth | Sim | Só pelo navegador **Bluefy**. No Safari, a pesagem é digitada (o % de gordura pode ser copiado do app da balança). |
 | Garmin automático (Health Connect) | Sim | Não. Dá para importar a exportação do Garmin (.zip) ou o arquivo do script. |
+| Falar o que comi (IA) | Sim | Sim, com a própria chave. Se o navegador não tiver reconhecimento de voz, use o microfone do teclado. |
 | Câmera (código de barras e foto da tabela) | Sim | Não. Busque o alimento pelo nome, pelo número do código de barras ou cadastre à mão. |
 | Diário, plano, medidas, nível do físico, gráficos | Sim | Sim |
 | Backup automático em arquivo | Sim (Documentos/MinhaSaude) | Não. Use a planilha do Google. |

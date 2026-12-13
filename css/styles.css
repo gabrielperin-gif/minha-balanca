@@ -453,6 +453,25 @@ dialog.tall[open] { display: flex; }
 .row.gap > label { margin-bottom: 14px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 
+/* ---------- Refeição pela IA ---------- */
+#foodAi { width: 100%; margin-top: 8px; }
+#foodAiPane { overflow: hidden auto; min-height: 0; flex: 1; }
+#foodAiPane > #aiWork > .row .btn { flex: 1 1 auto; padding-left: 12px; padding-right: 12px; }
+#aiFoot { position: sticky; bottom: 0; background: var(--bg); padding-top: 10px; border-top: 1px solid var(--border); }
+#aiFoot label { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+#aiFoot label select { flex: 1; width: auto; margin: 0; }
+#aiText { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; resize: vertical; }
+#aiStatus { margin: 12px 0; }
+#aiSetup .steps, #aiKeyBody .steps { padding-left: 20px; }
+#aiSetup .steps li, #aiKeyBody .steps li { margin: 6px 0; }
+.ai-dish { margin: 12px 0; }
+.ai-dish .tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+.ai-parts { margin: 8px 0; }
+.form .ai-part { display: grid; grid-template-columns: 1fr auto 72px; align-items: center; gap: 8px; margin: 0; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 400; }
+.form .ai-part input { display: inline-block; width: 64px; min-height: 36px; margin: 0; padding: 6px 8px; text-align: right; }
+.ai-k { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ai-notes { margin: 8px 0; }
+
 /* ---------- Plano ---------- */
 .plan-preview { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 8px 0 14px; }
 .plan-out { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
