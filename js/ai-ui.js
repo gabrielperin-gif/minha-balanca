@@ -1,6 +1,7 @@
 /*
- * Tela "Falar o que comi": microfone (ou texto) → IA (js/ai.js) → tabela para
- * conferir → OK grava no diário. Também cuida do quadro da chave no Perfil.
+ * Tela "Falar o que comi": microfone (ou texto) → a pessoa lê, corrige e toca em
+ * Calcular → IA (js/ai.js) → tabela para conferir → OK grava no diário.
+ * A consulta nunca começa sozinha. Também cuida do quadro da chave no Perfil.
  * Carrega depois de js/today.js, que entrega o diálogo de alimentos em App.food.
  */
 (function (global) {
@@ -57,7 +58,7 @@
   function open(text) {
     result = null;
     run++;
-    $('#aiText').value = text || '';
+    setText(text || '');
     $('#aiMic').hidden = !canListen;
     $('#aiTip').hidden = canListen;
     $('#aiMeal').innerHTML = App.MEALS.map((m) => `<option value="${m.k}">${esc(m.label)}</option>`).join('');
@@ -67,9 +68,34 @@
     App.food.showPane('ai');
     renderSetup();
     if (!MealAI.hasKey()) return;
-    if (text) calc();
+    if (text) setStatus(REVIEW);
     else if (canListen) speak();
     else $('#aiText').focus();
+  }
+
+  const REVIEW = canListen
+    ? 'Confira o texto. Você pode corrigir ou tocar em <b>🎤 Falar mais</b> para acrescentar. Quando estiver certo, toque em <b>Calcular</b>.'
+    : 'Confira o texto e, quando estiver certo, toque em <b>Calcular</b>.';
+
+  const micLabel = () => ($('#aiText').value.trim() ? '🎤 Falar mais' : '🎤 Falar');
+  function textButtons() {
+    if (!rec) $('#aiMic').textContent = micLabel();
+    $('#aiClear').hidden = !$('#aiText').value;
+  }
+  function setText(text) {
+    $('#aiText').value = text;
+    textButtons();
+  }
+  // O texto mudou: a tabela calculada (ou em cálculo) já não vale para ele.
+  function dropResult() {
+    result = null;
+    renderResult();
+  }
+  // Cada fala entra no fim do que já está escrito.
+  function joinSpeech(base, said) {
+    const b = base.trim();
+    if (!b) return said;
+    return b + (/[,.;:!?]$/.test(b) ? ' ' : ', ') + said;
   }
 
   async function speak() {
@@ -77,23 +103,25 @@
     const mic = $('#aiMic');
     const me = ++run;
     $('#aiCalc').disabled = false;
+    const base = $('#aiText').value;
+    const put = (said) => { dropResult(); setText(joinSpeech(base, said)); };
     try {
-      let text;
-      if (Native.isApp) text = await Native.voice.listen('O que você comeu, e quanto?');
+      let said;
+      if (Native.isApp) said = await Native.voice.listen('O que você comeu, e quanto?');
       else {
         mic.textContent = '⏹ Parar';
         setStatus('Ouvindo… diga o que comeu e o peso.');
-        text = await listenWeb((t) => { if (me === run) $('#aiText').value = t; });
+        said = await listenWeb((t) => { if (me === run) put(t); });
       }
       if (me !== run) return;
-      $('#aiText').value = text;
-      await calc();
+      put(said);
+      setStatus(REVIEW);
     } catch (e) {
       if (me !== run) return;
       if (Native.isCancel(e)) setStatus('');
       else setStatus(esc(e && e.message ? e.message : e), 'warn-t');
     } finally {
-      mic.textContent = '🎤 Falar';
+      textButtons();
     }
   }
 
@@ -184,6 +212,19 @@
     result = null;
   });
 
+  $('#aiText').addEventListener('input', () => {
+    run++; // quem edita manda: para a escuta e descarta consulta em andamento
+    stopListening();
+    $('#aiCalc').disabled = false;
+    setStatus('');
+    dropResult();
+    textButtons();
+  });
+  $('#aiClear').addEventListener('click', () => {
+    setText('');
+    $('#aiText').dispatchEvent(new Event('input'));
+    $('#aiText').focus();
+  });
   $('#aiMic').addEventListener('click', speak);
   $('#aiCalc').addEventListener('click', calc);
   $('#aiBack').addEventListener('click', () => { run++; stopListening(); App.food.showPane('search'); });
@@ -236,7 +277,7 @@
       renderSetup();
       setStatus('');
       App.toast('Chave salva. Agora é só falar o que comeu.');
-      if (!$('#foodAiPane').hidden && $('#aiText').value.trim()) calc();
+      if (!$('#foodAiPane').hidden && $('#aiText').value.trim()) setStatus(REVIEW);
     } catch (err) {
       say(err.message);
       b.disabled = false; b.textContent = 'Salvar chave';

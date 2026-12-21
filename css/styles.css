@@ -460,7 +460,9 @@ dialog.tall[open] { display: flex; }
 #aiFoot { position: sticky; bottom: 0; background: var(--bg); padding-top: 10px; border-top: 1px solid var(--border); }
 #aiFoot label { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 #aiFoot label select { flex: 1; width: auto; margin: 0; }
-#aiText { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; resize: vertical; }
+#aiText { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; resize: vertical; field-sizing: content; min-height: 6.5em; max-height: 40vh; }
+#aiClear { display: block; margin: -6px 0 10px auto; }
+#aiClear[hidden] { display: none; }
 #aiStatus { margin: 12px 0; }
 #aiSetup .steps, #aiKeyBody .steps { padding-left: 20px; }
 #aiSetup .steps li, #aiKeyBody .steps li { margin: 6px 0; }

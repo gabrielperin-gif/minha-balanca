@@ -1,6 +1,6 @@
 // Guarda o app no celular para abrir mesmo sem internet.
 // O cache guarda só os arquivos do app; os seus dados ficam no localStorage e não são afetados.
-const CACHE = 'balanca-v9';
+const CACHE = 'balanca-v10';
 const FILES = [
   './',
   'index.html',
